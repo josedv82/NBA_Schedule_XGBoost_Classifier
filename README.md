@@ -1,9 +1,9 @@
 # Schedule and travel: how much do they move NBA results?
 
-A win-probability model built only from schedule information: rest,
-travel, time-zone shift, game density, altitude, and each team's
-form before tip-off. No player tracking, no betting lines, no
-box-score stats from the game itself.
+A win-probability model built from schedule information, team
+strength before tip-off, and who is listed as unavailable that
+night. No player tracking, no betting lines, no box-score stats
+from the game itself.
 
 The point is not to beat the market. It is to measure how much of a
 result the schedule can explain on its own, and to say so honestly
@@ -27,8 +27,22 @@ source("prepare_data.R")   # writes airball_features.csv
 
 ```bash
 pip install -r requirements.txt
+python prepare_injuries.py # injury availability, 2018-19 onwards
 python train_model.py      # holds out the last season as the test set
 ```
+
+Strength is a rolling Elo (margin-of-victory weighted, ratings
+regress 25% toward 1500 each season) plus win % and streak, all
+from games before tip-off. Elo constants (K=10, home advantage 40)
+were chosen on the validation season, 2024-25, not the test season.
+
+Injuries come from the official game-day reports. Each listed
+player is weighted by minutes per game the previous season, so a
+star out counts more than a bench player out; status weights are
+Out 1, Doubtful 0.75, Questionable 0.5, Probable 0.25. Only the
+latest report published for that game day is used. How long a
+player stayed out afterwards is never read, because nobody knew
+that at tip-off.
 
 ## How the validation works
 
@@ -46,6 +60,10 @@ all three wrong. Worth being plain about that:
 3. **One row per game**, from the home team's perspective, for the
    same reason.
 
+The season before the test season is validation: Elo constants,
+XGBoost tuning (depth, learning rate, trees) and calibration are
+chosen there. The test season is touched once, at the end.
+
 The model has to beat two baselines before it means anything:
 always picking the home team at the training home-win rate, and a
 plain logistic regression on the same features. Results are log
@@ -59,8 +77,12 @@ a ranking with decimals.
 - Schedule is a small part of why teams win. Talent, matchups and
   who is actually available that night matter more, and none of
   that is in here. Expect modest numbers.
-- Team form before tip-off (win %, streak) is a crude strength
-  measure. It does not know about trades or injuries.
+- Elo and form know nothing about trades mid-season beyond results
+  since. Injury weighting uses last season's minutes, so a player
+  whose role grew this year is underweighted, and rookies get a
+  flat bench assumption of 10 minutes a game.
+- The injury archive starts in December 2018. Earlier games that
+  season have the injury feature missing, not zero.
 - Travel is arena-to-arena great-circle distance. It is a load
   proxy, not the flight the team actually took.
 - Historical features start in 2018-19, where the schedule source
@@ -71,27 +93,46 @@ a ranking with decimals.
 
 Run on real data, 23 December 2026. Features pulled season by
 season from the airball API (same tables `prepare_data.R` builds):
-2019-20 to 2025-26, regular season and playoffs, 17,924 team-games.
-Train on 2019-20 to 2024-25 (7,669 games), test on 2025-26
-(1,352 games). One row per game, home perspective.
+2018-19 to 2025-26, regular season and playoffs. Train on
+2018-19 to 2024-25 (9,002 games), validate on 2024-25, test on
+2025-26 (1,352 games). One row per game, home perspective.
+Adding 2018-19 is the extra season; earlier than that the injury
+archive does not exist, so the model starts where its inputs do.
 
-| model | log loss | Brier | AUC |
+Ablation first, because it answers the question this repo asks.
+Same split, same tuning, features removed:
+
+| variant | log loss | Brier | AUC |
 |---|---|---|---|
 | always home (train rate) | 0.687 | 0.247 | 0.500 |
-| logistic, same features | 0.654 | 0.231 | 0.651 |
-| XGBoost | 0.624 | 0.217 | 0.702 |
+| schedule only | 0.691 | 0.249 | 0.524 |
+| form only (Elo, win %, streak) | 0.609 | 0.210 | 0.721 |
+| schedule + form | 0.606 | 0.209 | 0.724 |
+| schedule + form + interactions | 0.607 | 0.209 | 0.724 |
+| full: + injury availability | 0.594 | 0.205 | 0.738 |
+| logistic regression, full features | 0.594 | 0.204 | 0.738 |
 
-Calibration is reasonable, slightly overconfident at the extremes:
-games the model put at 24% actually went to the home team 29% of
-the time; at 79% predicted, 78% actual. The middle is close
-(55% predicted, 59% actual).
+Read that plainly. Schedule on its own is barely better than a
+coin flip and worse than always picking the home team on log
+loss. It adds a little on top of team strength. The interactions
+(rest deficit times travel, eastward shift, altitude, density)
+added nothing measurable. Injury availability is the one addition
+that earned its place: 0.606 to 0.594 log loss. Knowing who is
+out matters more than knowing who flew where, which will surprise
+nobody who has worked a bench.
 
-Read that honestly: most of the signal is team form before tip-off
-(win % for and against were the two most important features by a
-distance). The schedule features add something on top of the
-baselines, but this is not evidence the schedule alone predicts
-much. A schedule-only run with form removed is the obvious next
-check, and it has not been done yet.
+Elo did what it was supposed to do. The previous run, win % and
+streak only, was 0.624 log loss and 0.702 AUC on the same test
+season. Form with Elo is 0.609 and 0.721 before schedule or
+injuries enter.
+
+Calibration of the full model is close: games put at 21% went to
+the home team 20% of the time, at 79% predicted, 81% actual, the
+middle within a few points. Platt and isotonic calibration, fit
+on the validation season, did not improve the test season
+(0.595 and 0.618), so the raw probabilities stand. A plain
+logistic regression matches XGBoost here; the ceiling is the
+features, not the algorithm.
 
 ## Status
 

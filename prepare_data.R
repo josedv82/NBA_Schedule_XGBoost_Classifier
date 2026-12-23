@@ -4,7 +4,7 @@
 # remotes::install_github("josedv82/airball"); install.packages("hoopR")
 library(airball)
 
-seasons <- 2019:2025  # start years; hoopR history from 2018-19
+seasons <- 2018:2025  # start years; hoopR history from 2018-19
 frames <- lapply(seasons, function(s) {
   message("season ", s, "-", s + 1)
   nba_travel(start_season = s, end_season = s)

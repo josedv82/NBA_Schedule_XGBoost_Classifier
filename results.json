@@ -1,44 +1,473 @@
 {
   "test_season": 2025,
-  "results": {
+  "validation_season": 2024,
+  "train_n": 9002,
+  "test_n": 1352,
+  "elo": {
+    "k": 10,
+    "home_adv": 40,
+    "season_regression": 0.25
+  },
+  "xgboost_params": {
+    "max_depth": 2,
+    "learning_rate": 0.03,
+    "n_estimators": 500
+  },
+  "variants": {
     "always_home": {
-      "logloss": 0.6866685402360331,
-      "brier": 0.24676709175705505,
-      "auc": 0.5
+      "logloss": 0.6864928723540327,
+      "brier": 0.24668016320631628,
+      "auc": 0.5,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 1352,
+          "predicted": 0.555,
+          "actual": 0.558
+        }
+      ]
     },
-    "logistic": {
-      "logloss": 0.6538541376887533,
-      "brier": 0.2305448883693653,
-      "auc": 0.650996247438411
+    "form_only": {
+      "logloss": 0.6089280843734741,
+      "brier": 0.21016570925712585,
+      "auc": 0.721261410714761,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 149,
+          "predicted": 0.23999999463558197,
+          "actual": 0.201
+        },
+        {
+          "n": 166,
+          "predicted": 0.3580000102519989,
+          "actual": 0.343
+        },
+        {
+          "n": 206,
+          "predicted": 0.45399999618530273,
+          "actual": 0.481
+        },
+        {
+          "n": 266,
+          "predicted": 0.5559999942779541,
+          "actual": 0.564
+        },
+        {
+          "n": 243,
+          "predicted": 0.652999997138977,
+          "actual": 0.671
+        },
+        {
+          "n": 322,
+          "predicted": 0.7879999876022339,
+          "actual": 0.792
+        }
+      ]
     },
-    "xgboost": {
-      "logloss": 0.6236777901649475,
-      "brier": 0.2169029712677002,
-      "auc": 0.7018831560551085
+    "schedule_only": {
+      "logloss": 0.6908635497093201,
+      "brier": 0.2487773597240448,
+      "auc": 0.5239314514340463,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 17,
+          "predicted": 0.26100000739097595,
+          "actual": 0.471
+        },
+        {
+          "n": 15,
+          "predicted": 0.37299999594688416,
+          "actual": 0.533
+        },
+        {
+          "n": 255,
+          "predicted": 0.4699999988079071,
+          "actual": 0.588
+        },
+        {
+          "n": 775,
+          "predicted": 0.5479999780654907,
+          "actual": 0.523
+        },
+        {
+          "n": 263,
+          "predicted": 0.6340000033378601,
+          "actual": 0.62
+        },
+        {
+          "n": 27,
+          "predicted": 0.7239999771118164,
+          "actual": 0.741
+        }
+      ]
+    },
+    "schedule_plus_form": {
+      "logloss": 0.6061800718307495,
+      "brier": 0.20908740162849426,
+      "auc": 0.7241612182074643,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 141,
+          "predicted": 0.2329999953508377,
+          "actual": 0.191
+        },
+        {
+          "n": 185,
+          "predicted": 0.35199999809265137,
+          "actual": 0.378
+        },
+        {
+          "n": 215,
+          "predicted": 0.45100000500679016,
+          "actual": 0.4
+        },
+        {
+          "n": 224,
+          "predicted": 0.5519999861717224,
+          "actual": 0.616
+        },
+        {
+          "n": 261,
+          "predicted": 0.6499999761581421,
+          "actual": 0.678
+        },
+        {
+          "n": 326,
+          "predicted": 0.7850000262260437,
+          "actual": 0.785
+        }
+      ]
+    },
+    "full": {
+      "logloss": 0.5943980813026428,
+      "brier": 0.2044949233531952,
+      "auc": 0.7383320174232411,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 165,
+          "predicted": 0.21199999749660492,
+          "actual": 0.2
+        },
+        {
+          "n": 161,
+          "predicted": 0.3529999852180481,
+          "actual": 0.329
+        },
+        {
+          "n": 221,
+          "predicted": 0.45100000500679016,
+          "actual": 0.457
+        },
+        {
+          "n": 214,
+          "predicted": 0.550000011920929,
+          "actual": 0.584
+        },
+        {
+          "n": 257,
+          "predicted": 0.6489999890327454,
+          "actual": 0.669
+        },
+        {
+          "n": 334,
+          "predicted": 0.7940000295639038,
+          "actual": 0.808
+        }
+      ]
+    },
+    "full_minus_injuries": {
+      "logloss": 0.6065196394920349,
+      "brier": 0.20918558537960052,
+      "auc": 0.7242199905964177,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 144,
+          "predicted": 0.23199999332427979,
+          "actual": 0.194
+        },
+        {
+          "n": 182,
+          "predicted": 0.3529999852180481,
+          "actual": 0.374
+        },
+        {
+          "n": 214,
+          "predicted": 0.4519999921321869,
+          "actual": 0.411
+        },
+        {
+          "n": 233,
+          "predicted": 0.5540000200271606,
+          "actual": 0.609
+        },
+        {
+          "n": 255,
+          "predicted": 0.6510000228881836,
+          "actual": 0.678
+        },
+        {
+          "n": 324,
+          "predicted": 0.7850000262260437,
+          "actual": 0.787
+        }
+      ]
+    },
+    "logistic_full": {
+      "logloss": 0.5939214930151624,
+      "brier": 0.2042422569802081,
+      "auc": 0.7382100369933375,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 168,
+          "predicted": 0.218,
+          "actual": 0.202
+        },
+        {
+          "n": 145,
+          "predicted": 0.357,
+          "actual": 0.297
+        },
+        {
+          "n": 214,
+          "predicted": 0.451,
+          "actual": 0.453
+        },
+        {
+          "n": 240,
+          "predicted": 0.554,
+          "actual": 0.621
+        },
+        {
+          "n": 235,
+          "predicted": 0.652,
+          "actual": 0.647
+        },
+        {
+          "n": 350,
+          "predicted": 0.792,
+          "actual": 0.797
+        }
+      ]
+    },
+    "full_isotonic": {
+      "logloss": 0.6183671951293945,
+      "brier": 0.2052670270204544,
+      "auc": 0.7356706262253488,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 145,
+          "predicted": 0.1599999964237213,
+          "actual": 0.186
+        },
+        {
+          "n": 154,
+          "predicted": 0.38600000739097595,
+          "actual": 0.344
+        },
+        {
+          "n": 252,
+          "predicted": 0.4180000126361847,
+          "actual": 0.437
+        },
+        {
+          "n": 302,
+          "predicted": 0.5709999799728394,
+          "actual": 0.632
+        },
+        {
+          "n": 156,
+          "predicted": 0.6399999856948853,
+          "actual": 0.615
+        },
+        {
+          "n": 343,
+          "predicted": 0.8019999861717224,
+          "actual": 0.808
+        }
+      ]
+    },
+    "full_platt": {
+      "logloss": 0.5946170687675476,
+      "brier": 0.20458269119262695,
+      "auc": 0.7383320174232411,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 165,
+          "predicted": 0.21299999952316284,
+          "actual": 0.2
+        },
+        {
+          "n": 162,
+          "predicted": 0.3529999852180481,
+          "actual": 0.333
+        },
+        {
+          "n": 224,
+          "predicted": 0.44999998807907104,
+          "actual": 0.46
+        },
+        {
+          "n": 223,
+          "predicted": 0.5509999990463257,
+          "actual": 0.587
+        },
+        {
+          "n": 250,
+          "predicted": 0.6489999890327454,
+          "actual": 0.668
+        },
+        {
+          "n": 328,
+          "predicted": 0.7919999957084656,
+          "actual": 0.811
+        }
+      ]
     }
   },
-  "features": [
-    "Rest",
-    "rest_advantage_days",
-    "hours_since_prev_tipoff",
-    "Distance_km",
-    "travel_advantage_km",
-    "Shift (hrs)",
-    "tz_advantage_hours",
-    "games_in_prev_7d_incl",
-    "games_in_prev_14d_incl",
-    "back_to_backs_in_prev_14d",
-    "is_back_to_back",
-    "is_three_in_four",
-    "is_four_in_six",
-    "cumulative_travel_km_7d",
-    "cumulative_travel_km_14d",
-    "venue_elevation_m",
-    "elevation_change_m",
-    "is_high_altitude_venue",
-    "win_pct_before",
-    "opp_win_pct_before",
-    "streak_before",
-    "opp_streak_before"
+  "feature_importance": [
+    {
+      "feature": "elo_diff",
+      "importance": 0.2167128175497055
+    },
+    {
+      "feature": "elo_home",
+      "importance": 0.07780326157808304
+    },
+    {
+      "feature": "out_mpg_diff",
+      "importance": 0.04972138628363609
+    },
+    {
+      "feature": "opp_win_pct_before",
+      "importance": 0.04210939258337021
+    },
+    {
+      "feature": "away_out_mpg",
+      "importance": 0.03435712680220604
+    },
+    {
+      "feature": "back_to_backs_in_prev_14d",
+      "importance": 0.03252795711159706
+    },
+    {
+      "feature": "is_high_altitude_venue",
+      "importance": 0.03109428472816944
+    },
+    {
+      "feature": "win_pct_before",
+      "importance": 0.028394602239131927
+    },
+    {
+      "feature": "key_out_diff",
+      "importance": 0.02701529860496521
+    },
+    {
+      "feature": "home_out_mpg",
+      "importance": 0.02623029239475727
+    },
+    {
+      "feature": "rest_advantage_days",
+      "importance": 0.026027631014585495
+    },
+    {
+      "feature": "hours_since_prev_tipoff",
+      "importance": 0.025241712108254433
+    },
+    {
+      "feature": "altitude_x_rest_deficit",
+      "importance": 0.02522723563015461
+    },
+    {
+      "feature": "density_x_travel",
+      "importance": 0.024021800607442856
+    },
+    {
+      "feature": "games_in_prev_14d_incl",
+      "importance": 0.022832265123724937
+    },
+    {
+      "feature": "cumulative_travel_km_7d",
+      "importance": 0.0224214605987072
+    },
+    {
+      "feature": "cumulative_travel_km_14d",
+      "importance": 0.021534660831093788
+    },
+    {
+      "feature": "is_back_to_back",
+      "importance": 0.02043781615793705
+    },
+    {
+      "feature": "venue_elevation_m",
+      "importance": 0.020115206018090248
+    },
+    {
+      "feature": "b2b_x_travel",
+      "importance": 0.020038040354847908
+    },
+    {
+      "feature": "Distance_km",
+      "importance": 0.01908673718571663
+    },
+    {
+      "feature": "streak_before",
+      "importance": 0.017735496163368225
+    },
+    {
+      "feature": "westward_shift",
+      "importance": 0.01715429499745369
+    },
+    {
+      "feature": "games_in_prev_7d_incl",
+      "importance": 0.017096921801567078
+    },
+    {
+      "feature": "opp_streak_before",
+      "importance": 0.016658693552017212
+    },
+    {
+      "feature": "elevation_change_m",
+      "importance": 0.016331911087036133
+    },
+    {
+      "feature": "travel_advantage_km",
+      "importance": 0.015809183940291405
+    },
+    {
+      "feature": "Rest",
+      "importance": 0.015199379995465279
+    },
+    {
+      "feature": "Shift (hrs)",
+      "importance": 0.015025530941784382
+    },
+    {
+      "feature": "tz_advantage_hours",
+      "importance": 0.014999469742178917
+    },
+    {
+      "feature": "is_four_in_six",
+      "importance": 0.014246098697185516
+    },
+    {
+      "feature": "is_three_in_four",
+      "importance": 0.013413870707154274
+    },
+    {
+      "feature": "rest_deficit_x_travel",
+      "importance": 0.013378138653934002
+    },
+    {
+      "feature": "eastward_shift",
+      "importance": 0.0
+    }
   ]
 }
