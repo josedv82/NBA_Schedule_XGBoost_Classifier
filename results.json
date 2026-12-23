@@ -1,0 +1,44 @@
+{
+  "test_season": 2025,
+  "results": {
+    "always_home": {
+      "logloss": 0.6866685402360331,
+      "brier": 0.24676709175705505,
+      "auc": 0.5
+    },
+    "logistic": {
+      "logloss": 0.6538541376887533,
+      "brier": 0.2305448883693653,
+      "auc": 0.650996247438411
+    },
+    "xgboost": {
+      "logloss": 0.6236777901649475,
+      "brier": 0.2169029712677002,
+      "auc": 0.7018831560551085
+    }
+  },
+  "features": [
+    "Rest",
+    "rest_advantage_days",
+    "hours_since_prev_tipoff",
+    "Distance_km",
+    "travel_advantage_km",
+    "Shift (hrs)",
+    "tz_advantage_hours",
+    "games_in_prev_7d_incl",
+    "games_in_prev_14d_incl",
+    "back_to_backs_in_prev_14d",
+    "is_back_to_back",
+    "is_three_in_four",
+    "is_four_in_six",
+    "cumulative_travel_km_7d",
+    "cumulative_travel_km_14d",
+    "venue_elevation_m",
+    "elevation_change_m",
+    "is_high_altitude_venue",
+    "win_pct_before",
+    "opp_win_pct_before",
+    "streak_before",
+    "opp_streak_before"
+  ]
+}

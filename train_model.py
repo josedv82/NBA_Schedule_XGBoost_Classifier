@@ -91,7 +91,10 @@ def main():
     ap.add_argument("--test-season", type=int, default=None,
                     help="start year held out (default: last season)")
     a = ap.parse_args()
-    df = home_rows(add_strength(pd.read_csv(a.data)))
+    raw = pd.read_csv(a.data)
+    # airball Season is "2019-20"; model splits on the start year.
+    raw["Season"] = raw["Season"].astype(str).str.slice(0, 4).astype(int)
+    df = home_rows(add_strength(raw))
     missing = [c for c in FEATURES if c not in df.columns]
     if missing:
         print("features absent from this export, dropped:", missing)
