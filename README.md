@@ -67,15 +67,39 @@ a ranking with decimals.
   starts. The old 20-season dataset is gone and not coming back;
   that is the trade for data that can be regenerated.
 
+## Results
+
+Run on real data, 23 December 2026. Features pulled season by
+season from the airball API (same tables `prepare_data.R` builds):
+2019-20 to 2025-26, regular season and playoffs, 17,924 team-games.
+Train on 2019-20 to 2024-25 (7,669 games), test on 2025-26
+(1,352 games). One row per game, home perspective.
+
+| model | log loss | Brier | AUC |
+|---|---|---|---|
+| always home (train rate) | 0.687 | 0.247 | 0.500 |
+| logistic, same features | 0.654 | 0.231 | 0.651 |
+| XGBoost | 0.624 | 0.217 | 0.702 |
+
+Calibration is reasonable, slightly overconfident at the extremes:
+games the model put at 24% actually went to the home team 29% of
+the time; at 79% predicted, 78% actual. The middle is close
+(55% predicted, 59% actual).
+
+Read that honestly: most of the signal is team form before tip-off
+(win % for and against were the two most important features by a
+distance). The schedule features add something on top of the
+baselines, but this is not evidence the schedule alone predicts
+much. A schedule-only run with form removed is the obvious next
+check, and it has not been done yet.
+
 ## Status
 
-Pipeline rebuilt on airball 2.0.0 (December 2026). The old notebook
+Pipeline rebuilt on airball 2.0.0 and run end to end on real data
+(December 2026, results above, `results.json`). The old notebook
 (`NBA_Schedule_xgboost.ipynb`, h2o, frozen Dropbox data, random
 split) and `Airball_Download.Rmd` are kept for reference and marked
-superseded; do not use their numbers. Held-out results will be
-added here once the pipeline has run end to end on real data. Until
-then, any metric in this repo's history should be treated as
-unverified.
+superseded; do not use their numbers.
 
 ## Part of a suite
 
