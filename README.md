@@ -134,6 +134,19 @@ on the validation season, did not improve the test season
 logistic regression matches XGBoost here; the ceiling is the
 features, not the algorithm.
 
+## Injury prediction: feasibility test
+
+We tested whether schedule load predicts a new injury listing
+in the next 7 days (196,877 player-games, 2018-19 to 2025-26,
+test season 2025-26). Full model AUC 0.704, load alone 0.642,
+prior listings alone 0.672. Prior listings carry most of it;
+minutes matter more than flights. Even the highest-risk decile
+was listed only 29% of the time.
+
+Verdict: risk stratification at best, not prediction. It is not
+shipped as a feature. Detail in
+[INJURY_FEASIBILITY.md](INJURY_FEASIBILITY.md).
+
 ## Status
 
 Pipeline rebuilt on airball 2.0.0 and run end to end on real data
