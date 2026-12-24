@@ -1,0 +1,66 @@
+{
+ "made": "2026-12-24T16:12:00Z",
+ "train": "2018-19 to 2024-25",
+ "last_season": {
+  "label": "2025-26",
+  "games": 1316,
+  "right": 0.691,
+  "home": 0.555
+ },
+ "this_season": {
+  "label": "2026-27",
+  "games": 453,
+  "right": 0.642,
+  "home": 0.503
+ },
+ "calibration": [
+  {
+   "said": 0.23,
+   "was": 0.194,
+   "games": 165
+  },
+  {
+   "said": 0.353,
+   "was": 0.311,
+   "games": 164
+  },
+  {
+   "said": 0.45,
+   "was": 0.456,
+   "games": 195
+  },
+  {
+   "said": 0.551,
+   "was": 0.613,
+   "games": 238
+  },
+  {
+   "said": 0.65,
+   "was": 0.654,
+   "games": 217
+  },
+  {
+   "said": 0.793,
+   "was": 0.801,
+   "games": 337
+  }
+ ],
+ "versions": [
+  {
+   "name": "Schedule only",
+   "auc": 0.523
+  },
+  {
+   "name": "Team strength only",
+   "auc": 0.724
+  },
+  {
+   "name": "Strength and schedule",
+   "auc": 0.723
+  },
+  {
+   "name": "Everything, with who is out",
+   "auc": 0.745
+  }
+ ]
+}
