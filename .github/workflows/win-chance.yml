@@ -1,0 +1,59 @@
+name: Update win chance
+on:
+  schedule:
+    # 09:05, 18:05 and 22:35 UTC (04:05, 13:05 and 17:35 in New York in winter)
+    - cron: "5 9,18 * 10-12,1-4 *"
+    - cron: "35 22 * 10-12,1-4 *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["docs/**"]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: win-chance
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment:
+      name: github-pages
+      url: ${{ steps.site.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        if: github.event_name != 'push'
+        with:
+          python-version: "3.12"
+      - name: Keep past seasons between runs
+        if: github.event_name != 'push'
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: seasons-${{ github.run_id }}
+          restore-keys: seasons-
+      - name: Work out and check the new win chances
+        if: github.event_name != 'push'
+        run: |
+          pip install -r requirements-app.txt
+          python generate_predictions.py --fresh --app-only
+          python check_feed.py
+      - name: Save them in the repo
+        if: github.event_name != 'push'
+        run: |
+          git config user.name "win-chance"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/app
+          git diff --cached --quiet || git commit -m "Update win chance"
+          git push
+      # A push made with the built-in token does not rebuild Pages,
+      # so this workflow publishes the site itself.
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+      - id: site
+        uses: actions/deploy-pages@v4
