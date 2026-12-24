@@ -28,9 +28,9 @@ python generate_predictions.py --fresh --app-only  # current season again, app f
 python check_feed.py                               # stops if the feed looks wrong
 ```
 
-A scheduled workflow (`.github/workflows/win-chance.yml`) runs this three
-times a day from October to April, commits `docs/app/` and publishes the
-site. Pages must use GitHub Actions as its source for those updates to go
+A scheduled workflow (`.github/workflows/win-chance.yml`, added separately
+because the GitHub App cannot push workflow files) runs this three times
+a day from October to April, commits `docs/app/` and publishes the site. Pages must use GitHub Actions as its source for those updates to go
 live, because a push made by a workflow does not rebuild a branch site.
 
 ## Data
