@@ -21,11 +21,20 @@ Requires: xgboost, scikit-learn, shap, numpy
 Injury feature: for each team-game, sum of baseline minutes-per-game over
 players with an "Out" spell covering the game date. Baseline = player's mean
 minutes in prior appearances that season, else previous season's mean, else
-unknown (skipped). For unplayed games injury status is not yet known, so the
-injury features are set to the train-set median for both teams (advantage 0):
-NaN would be worse here, because training rows never have NaN injury values,
-so XGBoost's learned default direction for NaN is arbitrary and distorts
-upcoming-game probabilities.
+unknown (skipped). Unplayed games today and tomorrow use the newest injury
+report (players listed Out only, the same rule as the main app); for later
+unplayed games injury status is not yet known, so the injury features are
+set to the train-set median for both teams (advantage 0): NaN would be worse
+here, because training rows never have NaN injury values, so XGBoost's
+learned default direction for NaN is arbitrary and distorts upcoming-game
+probabilities.
+
+App feed: docs/app/win-chance-<season>.json for the held-out and current
+seasons (played games plus each team's next game only, frozen at tip-off)
+and docs/app/model-card.json, for the main app. --fresh downloads the
+current season again (past seasons stay cached); --app-only writes only
+those three files. check_feed.py stops the scheduled update if the feed
+looks wrong.
 
 Form features (win pct, streak, last-10, point diff) use prior games in the
 same season only. Upcoming games therefore carry form/Elo frozen at each
@@ -45,12 +54,15 @@ import unicodedata
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import numpy as np
 from sklearn.metrics import log_loss, roc_auc_score, brier_score_loss
 from xgboost import XGBClassifier
 import shap
+
+from feature_names import DISPLAY_NAMES, MEANINGS
 
 BASE = "https://airball-api.onrender.com"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
@@ -59,6 +71,36 @@ SEASONS = list(range(2018, 2027))          # 2018-19 .. 2026-27
 TEST_SEASON = 2025
 PREDICT_SEASONS = tuple(range(2018,2027))
 ELO_K, ELO_HOME, ELO_START = 10.0, 40.0, 1500.0
+
+# ---- feed for the main app (docs/app/, served at /app/) -------------------
+APP_SEASONS = (2025, 2026)      # held-out season and current season only
+CURRENT = max(SEASONS)
+NOW = datetime.fromisoformat(os.environ["NOW"]) if os.environ.get("NOW") \
+    else datetime.now(timezone.utc)
+TODAY = NOW.astimezone(ZoneInfo("America/New_York")).date()   # NBA dates
+
+# The Model page compares versions of the model built from these groups.
+# A new feature without a group or a plain name stops the run on purpose.
+OUT_FEATS = {"out_mpg_home", "out_mpg_away", "injury_advantage_mpg",
+       "out_count_diff", "elo_diff_x_injury_adv"}
+STRENGTH = {"win_pct_before_home", "win_pct_before_away", "win_pct_diff",
+            "streak_home", "streak_away", "streak_diff",
+            "last10_win_pct_diff", "margin_per_game_diff", "elo_home",
+            "elo_away", "elo_diff_home_adj", "win_pct_diff_x_streak_diff"}
+FLAGS = {"back_to_back_home", "back_to_back_away", "three_in_four_home",
+         "three_in_four_away", "four_in_six_home", "four_in_six_away",
+         "high_altitude_venue", "neutral_site"}      # shown as yes or no
+SCHEDULE = {"rest_advantage_days", "rest_days_home", "rest_days_away",
+            "back_to_back_home", "back_to_back_away", "travel_1000km_home",
+            "travel_1000km_away", "travel_advantage_1000km",
+            "tz_change_home", "tz_change_away", "tz_advantage_hours",
+            "games_prev7_diff", "games_prev14_diff", "b2b_prev14_diff",
+            "cum_travel_7d_diff_1000km", "cum_travel_14d_diff_1000km",
+            "three_in_four_home", "three_in_four_away", "four_in_six_home",
+            "four_in_six_away", "venue_elevation_1000m",
+            "elevation_change_home_1000m", "elevation_change_away_1000m",
+            "high_altitude_venue", "neutral_site", "elo_diff_x_rest_adv",
+            "win_pct_diff_x_rest_adv", "rest_adv_x_travel_adv"}
 
 NICKNAME_TO_TRI = {
     "76ers": "PHI", "Blazers": "POR", "Bucks": "MIL", "Bulls": "CHI",
@@ -75,7 +117,9 @@ NICKNAME_TO_TRI = {
 def fetch(path, cache_name, timeout=600, retries=8):
     os.makedirs(CACHE, exist_ok=True)
     cache_path = os.path.join(CACHE, cache_name)
-    if os.path.exists(cache_path) and os.path.getsize(cache_path) > 100:
+    # Past seasons never change. --fresh downloads the current one again.
+    fresh = "--fresh" in sys.argv and cache_name.endswith(f"_{CURRENT}.json")
+    if not fresh and os.path.exists(cache_path) and os.path.getsize(cache_path) > 100:
         try:
             with open(cache_path) as fh:
                 return json.load(fh)
@@ -106,6 +150,96 @@ def norm_name(name):
     name = unicodedata.normalize("NFKD", name or "")
     name = "".join(c for c in name if not unicodedata.combining(c))
     return " ".join(name.lower().replace(".", "").replace("'", "").split())
+
+
+def app_feed(records, prob, X, shap_vals, base, names, model_card):
+    """Write docs/app/win-chance-<season>.json and model-card.json.
+
+    Holds played games and each team's next game, nothing later.
+    factors  [plain name, meaning, 1 if yes/no]
+    p        home team's win chance
+    r        1 when the injury report was used
+    x        the 12 largest SHAP values, highest first:
+             [factor number, value, SHAP in log-odds]
+    """
+    missing = [n for n in names if n not in OUT_FEATS | STRENGTH | SCHEDULE
+               or n not in DISPLAY_NAMES or n not in MEANINGS]
+    if missing:
+        raise SystemExit(f"features without a group or a name: {missing}")
+    if len(shap_vals) != len(records) or len(prob) != len(records):
+        raise SystemExit("SHAP rows do not line up with the games")
+    # SHAP must add back up to the prediction, or the arrows are wrong.
+    back = 1 / (1 + np.exp(-(base + shap_vals.sum(axis=1))))
+    if np.abs(back - prob).max() > 0.001:
+        raise SystemExit("SHAP values do not add up to the predictions")
+
+    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "docs", "app")
+    os.makedirs(folder, exist_ok=True)
+    made = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def started(r):
+        return str(r["tipoff"])[:16] <= made[:16]
+    upcoming = {}                       # team -> tip-off of its next game
+    for r in records:
+        if r["season"] == CURRENT and not r["played"] and not started(r):
+            for t in (r["home"], r["away"]):
+                upcoming[t] = min(upcoming.get(t, "9"), str(r["tipoff"]))
+
+    shown = {}
+    for season in APP_SEASONS:
+        path = os.path.join(folder, f"win-chance-{season}.json")
+        before = {}
+        if os.path.exists(path):
+            with open(path) as fh:
+                before = {g["id"]: g for g in json.load(fh)["games"]}
+        games = []
+        for i, r in enumerate(records):
+            if r["season"] != season:
+                continue
+            old = before.get(r["game_id"])
+            if old and started(r):
+                g = old                 # frozen at tip-off, never rewritten
+            elif r["played"] or (not started(r) and str(r["tipoff"]) in
+                                 (upcoming[r["home"]], upcoming[r["away"]])):
+                sv = shap_vals[i]
+                top = sorted(np.argsort(-np.abs(sv))[:12], key=lambda j: -sv[j])
+                g = {"id": r["game_id"], "d": r["date"], "h": r["home"],
+                     "a": r["away"], "p": round(float(prob[i]), 3),
+                     "r": int(r["report"]),
+                     "x": [[int(j), None if math.isnan(X[i, j])
+                            else round(float(X[i, j]), 3),
+                            round(float(sv[j]), 4)] for j in top]}
+            else:
+                continue                # not the next game for either team
+            games.append(g)
+            if r["home_win"] is not None:
+                shown.setdefault(season, []).append((g["p"], r["home_win"]))
+        with open(path, "w") as fh:
+            json.dump({"season": season, "made": made,
+                       "factors": [[DISPLAY_NAMES[n], MEANINGS[n],
+                                    int(n in FLAGS)] for n in names],
+                       "games": games}, fh, separators=(",", ":"))
+        print(path, os.path.getsize(path), len(games), flush=True)
+
+    def score(season):
+        t = shown.get(season, [])
+        n = max(1, len(t))
+        return {"label": f"{season}-{str(season + 1)[-2:]}", "games": len(t),
+                "right": round(sum((p >= 0.5) == bool(w) for p, w in t) / n, 3),
+                "home": round(sum(w for _, w in t) / n, 3)}
+    bins = []
+    for lo, hi in ((0, .3), (.3, .4), (.4, .5), (.5, .6), (.6, .7), (.7, 1.01)):
+        t = [(p, w) for p, w in shown.get(TEST_SEASON, []) if lo <= p < hi]
+        if t:
+            bins.append({"said": round(sum(p for p, _ in t) / len(t), 3),
+                         "was": round(sum(w for _, w in t) / len(t), 3),
+                         "games": len(t)})
+    with open(os.path.join(folder, "model-card.json"), "w") as fh:
+        json.dump({"made": made, "train": "2018-19 to 2024-25",
+                   "last_season": score(TEST_SEASON),
+                   "this_season": score(CURRENT),
+                   "calibration": bins, "versions": model_card}, fh, indent=1)
 
 
 def num(v):
@@ -172,9 +306,28 @@ def main():
             spells[tri].append((row["FirstSeen"], row["LastSeen"],
                                 norm_name(row.get("Player")), s))
 
-    def out_mpg(tri, season, game_date):
-        players = {name for first, last, name, s in spells.get(tri, [])
-                   if s == season and first <= game_date <= last}
+    # Newest listing per team, any status, this season only.
+    newest = {}
+    for row in data[f"inj{CURRENT}"]:
+        tri = NICKNAME_TO_TRI.get(row.get("Team") or "")
+        if tri and row.get("LastSeen"):
+            newest[tri] = max(newest.get(tri, ""), row["LastSeen"])
+    report_ok = bool(newest) and \
+        max(newest.values()) >= (TODAY - timedelta(days=1)).isoformat()
+
+    def out_now(tri):
+        """Out on the team's newest report: the same rule as the main app
+        (splitAvailability). Older than two days means nobody is listed."""
+        last_report = newest.get(tri, "")
+        if last_report < (TODAY - timedelta(days=2)).isoformat():
+            return set()
+        return {name for _, last, name, s in spells.get(tri, [])
+                if s == CURRENT and last >= last_report}
+
+    def out_mpg(tri, season, game_date, now=False):
+        players = out_now(tri) if now else {
+            name for first, last, name, s in spells.get(tri, [])
+            if s == season and first <= game_date <= last}
         total, counted = 0.0, 0
         for name in players:
             mpg = baseline_mpg(season, name, game_date)
@@ -199,7 +352,11 @@ def main():
             away = next((r for r in pair if r is not home), None)
             if home is None:
                 continue
-            games.append({"season": s, "home_row": home, "away_row": away,
+            # All-Star and exhibition sides are not NBA teams.
+            if not {home["team"], away["team"]} <= set(NICKNAME_TO_TRI.values()):
+                continue
+            games.append({"season": s, "game_id": gid,
+                          "home_row": home, "away_row": away,
                           "date": home["game_date_local"],
                           "tipoff": home.get("tipoff_utc") or home["game_date_local"]})
     games.sort(key=lambda g: (g["tipoff"], g["date"]))
@@ -238,9 +395,16 @@ def main():
         elo_h, elo_a = elo[home], elo[away]
         elo_diff = elo_h + ELO_HOME - elo_a
 
+        # Today's and tomorrow's games use the injury report.
+        near = (not played and s == CURRENT and report_ok
+                and g["date"] <= (TODAY + timedelta(days=1)).isoformat())
+        known = played or near
         if played:
             h_out, h_out_n, _ = out_mpg(home, s, g["date"])
             a_out, a_out_n, _ = out_mpg(away, s, g["date"])
+        elif near:
+            h_out, h_out_n, _ = out_mpg(home, s, g["date"], now=True)
+            a_out, a_out_n, _ = out_mpg(away, s, g["date"], now=True)
         else:
             h_out = a_out = math.nan
             h_out_n = a_out_n = math.nan
@@ -298,7 +462,7 @@ def main():
             "out_mpg_home": h_out,
             "out_mpg_away": a_out,
             "injury_advantage_mpg": injury_adv,
-            "out_count_diff": (a_out_n - h_out_n) if played else math.nan,
+            "out_count_diff": (a_out_n - h_out_n) if known else math.nan,
             # INTERACTIONS
             "elo_diff_x_rest_adv": elo_diff / 100.0 * rest_adv,
             "win_pct_diff_x_rest_adv": wp_diff * rest_adv,
@@ -308,6 +472,7 @@ def main():
         }
         records.append({
             "date": g["date"], "season": s, "home": home, "away": away,
+            "game_id": str(g["game_id"]), "tipoff": g["tipoff"], "report": known,
             "played": played, "home_score": hs, "away_score": as_,
             "home_win": (1 if hs > as_ else 0) if played else None,
             "feats": feats,
@@ -336,7 +501,7 @@ def main():
     median_out = float(np.median(train_out))
     print(f"median out_mpg (train): {median_out:.1f}", flush=True)
     for r in records:
-        if not r["played"]:
+        if not r["report"]:
             r["feats"]["out_mpg_home"] = median_out
             r["feats"]["out_mpg_away"] = median_out
             r["feats"]["injury_advantage_mpg"] = 0.0
@@ -374,6 +539,23 @@ def main():
     }
     print("metrics:", metrics, flush=True)
 
+    # ---- the same model with fewer inputs, for the app's Model page --------
+    versions = []
+    for label, keep in (("Schedule only", SCHEDULE - {"elo_diff_x_rest_adv",
+                                                     "win_pct_diff_x_rest_adv"}),
+                        ("Team strength only", STRENGTH),
+                        ("Strength and schedule", STRENGTH | SCHEDULE),
+                        ("Everything, with who is out",
+                         STRENGTH | SCHEDULE | OUT_FEATS)):
+        cols = [i for i, n in enumerate(feature_names) if n in keep]
+        part = XGBClassifier(max_depth=2, learning_rate=0.03, n_estimators=500,
+                             eval_metric="logloss", tree_method="hist",
+                             random_state=42)
+        part.fit(X[train_mask][:, cols], y[train_mask])
+        versions.append({"name": label, "auc": round(float(roc_auc_score(
+            y[test_mask],
+            part.predict_proba(X[test_mask][:, cols])[:, 1])), 3)})
+
     # ---- SHAP for predicted seasons ----------------------------------------
     pred_idx = [i for i, r in enumerate(records) if r["season"] in PREDICT_SEASONS]
     explainer = shap.TreeExplainer(model)
@@ -382,6 +564,11 @@ def main():
         shap_vals = shap_vals[-1]
     shap_vals = np.asarray(shap_vals)
     print(f"shap shape {shap_vals.shape}", flush=True)
+    app_feed(records, pred_all, X, shap_vals,
+             float(np.ravel(explainer.expected_value)[-1]),
+             feature_names, versions)
+    if "--app-only" in sys.argv:
+        return
 
     out_games = []
     for row_pos, i in enumerate(pred_idx):

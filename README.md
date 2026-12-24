@@ -11,7 +11,27 @@ when the answer is "not much".
 
 ## Explore the predictions
 
-Search every game from 2018-19 to 2026-27 (training seasons labelled in-sample, 2024-25 validation, 2025-26 held-out test), filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/). Games not yet played are labelled Upcoming; for those, form and Elo are frozen at each team's last played game and injury availability is set to a typical value for both teams, because the status is not known yet.
+Search every game from 2018-19 to 2026-27 (training seasons labelled in-sample, 2024-25 validation, 2025-26 held-out test), filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/). Games not yet played are labelled Upcoming; for those, form and Elo are frozen at each team's last played game. Games today and tomorrow use the newest injury report (players listed Out only); later games have injury availability set to a typical value for both teams, because the status is not known yet.
+
+## App feed
+
+The main app reads three small files from `docs/app/`:
+`win-chance-2025.json`, `win-chance-2026.json` and `model-card.json`.
+Each season file holds played games and each team's next game only, with
+the home team's win chance, whether the injury report was used, and the
+12 largest SHAP contributions. Once a game starts, its prediction is
+frozen and never rewritten. All-Star and exhibition games are left out.
+
+```bash
+pip install -r requirements-app.txt
+python generate_predictions.py --fresh --app-only  # current season again, app files only
+python check_feed.py                               # stops if the feed looks wrong
+```
+
+A scheduled workflow (`.github/workflows/win-chance.yml`, added separately
+because the GitHub App cannot push workflow files) runs this three times
+a day from October to April, commits `docs/app/` and publishes the site. Pages must use GitHub Actions as its source for those updates to go
+live, because a push made by a workflow does not rebuild a branch site.
 
 ## Data
 
