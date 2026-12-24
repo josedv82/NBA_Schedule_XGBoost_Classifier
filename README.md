@@ -9,6 +9,10 @@ The point is not to beat the market. It is to measure how much of a
 result the schedule can explain on its own, and to say so honestly
 when the answer is "not much".
 
+## Explore the predictions
+
+Search every game from 2025-26 and 2026-27, filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/).
+
 ## Data
 
 Features come from [airball](https://github.com/josedv82/airball)

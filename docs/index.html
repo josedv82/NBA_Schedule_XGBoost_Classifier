@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NBA Game Predictions — XGBoost</title>
+<meta name="description" content="Game-by-game NBA win probabilities from an XGBoost model, with the factors behind each prediction.">
+<style>
+  :root{
+    --cream:#faf5ea; --paper:#fffdf7; --ink:#2b2620; --muted:#6f6455;
+    --brick:#a63d2a; --blue:#31597a; --line:#e2d7c3; --line-soft:#eee4d0;
+    --good:#3f6b4f; --bad:#a63d2a; --radius:10px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--cream);color:var(--ink);
+    font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600;line-height:1.2;margin:0}
+  a{color:var(--blue)}
+  .wrap{max-width:1080px;margin:0 auto;padding:28px 20px 56px}
+  header{border-bottom:3px double var(--line);padding-bottom:18px;margin-bottom:20px}
+  .eyebrow{font-size:.78rem;letter-spacing:.14em;text-transform:uppercase;color:var(--brick);font-weight:700;margin:0 0 6px}
+  h1{font-size:clamp(1.9rem,5vw,2.7rem)}
+  .lede{color:var(--muted);max-width:68ch;margin:10px 0 0}
+  .sample-banner{display:none;background:#f6e3c8;border:1px solid #d9b878;color:#6b4d12;
+    border-radius:var(--radius);padding:10px 14px;margin:16px 0 0;font-size:.92rem}
+  .sample-banner.on{display:block}
+
+  /* metrics */
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:20px 0 8px}
+  .metric{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+  .metric .k{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .metric .v{font-family:Georgia,serif;font-size:1.7rem;margin:2px 0 0}
+  .metric .sub{font-size:.85rem;color:var(--muted)}
+  .meta-note{font-size:.88rem;color:var(--muted);margin:6px 0 0}
+
+  .honest{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--blue);
+    border-radius:var(--radius);padding:14px 18px;margin:18px 0}
+  .honest h2{font-size:1.05rem;margin-bottom:4px}
+  .honest p{margin:0;color:#4a4238;font-size:.95rem}
+
+  /* loader / states */
+  .state{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+    padding:36px 20px;text-align:center;margin:20px 0}
+  .state[hidden]{display:none}
+  .spinner{width:34px;height:34px;margin:0 auto 14px;border-radius:50%;
+    border:4px solid var(--line);border-top-color:var(--brick);animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion:reduce){.spinner{animation:none}}
+  .progress{height:8px;background:var(--line-soft);border-radius:99px;overflow:hidden;max-width:420px;margin:14px auto 0}
+  .progress i{display:block;height:100%;width:35%;background:var(--blue);border-radius:99px;transition:width .25s}
+  .progress.indeterminate i{animation:slide 1.2s ease-in-out infinite alternate}
+  @keyframes slide{from{margin-left:0}to{margin-left:65%}}
+  .loader-note{color:var(--muted);font-size:.92rem;margin:10px 0 0}
+  button{font:inherit;cursor:pointer}
+  .btn{background:var(--brick);color:#fff;border:0;border-radius:8px;padding:9px 18px;font-weight:600}
+  .btn:hover{background:#8f3322}
+  .btn.ghost{background:transparent;color:var(--blue);border:1px solid var(--blue)}
+  .btn.ghost:hover{background:#eef2f5}
+
+  /* controls */
+  .controls{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;margin:18px 0}
+  .controls .grid{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px}
+  .controls .grid2{display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto;gap:12px;margin-top:12px;align-items:end}
+  label{display:block;font-size:.78rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  input,select{width:100%;font:inherit;padding:9px 10px;border:1px solid var(--line);
+    border-radius:8px;background:#fff;color:var(--ink)}
+  input:focus,select:focus,button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+  .count{color:var(--muted);font-size:.92rem;margin:14px 2px 8px}
+
+  /* list: table on wide screens, cards on narrow */
+  .tablebox{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+    text-align:left;padding:12px 14px;border-bottom:1px solid var(--line);background:#f5eedd}
+  td{padding:12px 14px;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+  tbody tr{cursor:pointer}
+  tbody tr:hover,tbody tr.selected{background:#f7efdc}
+  tbody tr:last-child td{border-bottom:0}
+  .matchup{font-weight:600}
+  .matchup .at{color:var(--muted);font-weight:400}
+  .sub{color:var(--muted);font-size:.86rem}
+  .prob-cell{min-width:150px}
+  .prob-num{font-variant-numeric:tabular-nums;font-weight:700}
+  .mini-bar{display:flex;height:7px;border-radius:99px;overflow:hidden;background:#e8d9c8;margin-top:5px}
+  .mini-bar i{background:var(--blue);display:block}
+  .mini-bar b{background:var(--brick);display:block;flex:1}
+  .pill{display:inline-block;font-size:.78rem;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap}
+  .pill.correct{background:#e2ecdf;color:var(--good)}
+  .pill.wrong{background:#f4ded7;color:var(--bad)}
+  .pill.upcoming{background:#e7eef4;color:var(--blue)}
+  .more-row{text-align:center;margin:16px 0 0}
+
+  /* detail */
+  .detail{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
+    padding:20px;margin:18px 0}
+  .detail[hidden]{display:none}
+  .detail-head{display:flex;justify-content:space-between;gap:14px;align-items:flex-start}
+  .detail h2{font-size:clamp(1.25rem,3.5vw,1.6rem)}
+  .close{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 12px;color:var(--muted)}
+  .prob-bar{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:16px 0 6px;font-size:.88rem;font-weight:700;color:#fff}
+  .prob-bar .home{background:var(--blue);display:flex;align-items:center;padding:0 10px;min-width:0;white-space:nowrap;overflow:hidden}
+  .prob-bar .away{background:var(--brick);display:flex;align-items:center;justify-content:flex-end;padding:0 10px;flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+  .prob-labels{display:flex;justify-content:space-between;color:var(--muted);font-size:.88rem;gap:10px}
+  .result-line{margin:14px 0 0;font-size:1rem}
+  .detail h3{font-size:1.05rem;margin:22px 0 4px}
+  .shap-note{color:var(--muted);font-size:.9rem;margin:0 0 12px}
+  .shap-row{display:grid;grid-template-columns:minmax(150px,240px) 1fr;gap:12px;align-items:center;padding:5px 0}
+  .shap-label{font-size:.92rem;overflow-wrap:anywhere}
+  .shap-label .val{color:var(--muted)}
+  .shap-track{position:relative;height:18px}
+  .shap-track::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--line)}
+  .shap-fill{position:absolute;top:2px;bottom:2px;border-radius:3px}
+  .shap-fill.pos{left:50%;background:var(--blue)}
+  .shap-fill.neg{right:50%;background:var(--brick)}
+  .shap-axis{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted);margin-top:6px}
+  .shap-axis .l{color:var(--brick);font-weight:700}
+  .shap-axis .r{color:var(--blue);font-weight:700}
+
+  footer{border-top:1px solid var(--line);margin-top:34px;padding-top:16px;color:var(--muted);font-size:.9rem}
+
+  @media (max-width:820px){
+    .controls .grid,.controls .grid2{grid-template-columns:1fr 1fr}
+    thead{display:none}
+    table,tbody,tr,td{display:block;width:100%}
+    tbody tr{padding:12px 14px;border-bottom:1px solid var(--line-soft)}
+    td{border:0;padding:3px 0}
+    td::before{content:attr(data-label);display:block;font-size:.7rem;letter-spacing:.08em;
+      text-transform:uppercase;color:var(--muted);font-weight:700}
+    td.matchup-cell::before{content:none}
+    .shap-row{grid-template-columns:1fr;gap:2px}
+  }
+  @media (max-width:460px){
+    .controls .grid,.controls .grid2{grid-template-columns:1fr}
+    .wrap{padding:20px 14px 44px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <p class="eyebrow">NBA · XGBoost</p>
+    <h1>Game predictions</h1>
+    <p class="lede">Win probabilities for each game from an XGBoost model, with the factors that
+      pushed each prediction one way or the other. Pick a game to see the detail.</p>
+    <div class="sample-banner" id="sampleBanner" role="note">
+      <strong>Sample data.</strong> The games below are a small example file so the page can be
+      tested. Real predictions will replace it.
+    </div>
+
+    <section class="metrics" id="metrics" aria-label="Model metrics">
+      <div class="metric"><div class="k">Log loss</div><div class="v" data-metric="log_loss">—</div><div class="sub">lower is better</div></div>
+      <div class="metric"><div class="k">AUC</div><div class="v" data-metric="auc">—</div><div class="sub">0.50 is a coin flip</div></div>
+      <div class="metric"><div class="k">Accuracy</div><div class="v" data-metric="accuracy">—</div><div class="sub">winner picked correctly</div></div>
+      <div class="metric"><div class="k">Games evaluated</div><div class="v" data-metric="n">—</div><div class="sub" id="metricsScope">held-out games</div></div>
+    </section>
+    <p class="meta-note" id="metaNote">Metrics will appear here once the predictions file includes them.</p>
+  </header>
+
+  <div class="honest">
+    <h2>How to read this</h2>
+    <p>A probability is not a promise: a team given 70% still loses about three times in ten.
+      Schedule alone — rest, travel and home court — barely beats a coin flip, so most of what
+      the model adds comes from team strength and recent form. Judge it on the log loss and AUC
+      above over many games, not on any single result.</p>
+  </div>
+
+  <div class="state" id="loader" role="status" aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <strong>Loading predictions…</strong>
+    <div class="progress indeterminate" id="progressBar"><i id="progressFill"></i></div>
+    <p class="loader-note" id="loaderNote">Fetching predictions.json — this can take a moment on a slow connection.</p>
+  </div>
+
+  <div class="state" id="errorState" hidden>
+    <h2>Could not load predictions</h2>
+    <p class="loader-note" id="errorNote">The predictions file did not load.</p>
+    <p><button class="btn" id="retryBtn" type="button">Try again</button></p>
+  </div>
+
+  <main id="app" hidden>
+    <form class="controls" id="controls" aria-label="Filter games">
+      <div class="grid">
+        <div>
+          <label for="q">Search team</label>
+          <input id="q" type="search" placeholder="e.g. Boston" autocomplete="off">
+        </div>
+        <div>
+          <label for="season">Season</label>
+          <select id="season"><option value="">All seasons</option></select>
+        </div>
+        <div>
+          <label for="team">Team</label>
+          <select id="team"><option value="">All teams</option></select>
+        </div>
+        <div>
+          <label for="outcome">Result</label>
+          <select id="outcome">
+            <option value="">All games</option>
+            <option value="correct">Correct picks</option>
+            <option value="wrong">Wrong picks</option>
+            <option value="upcoming">Upcoming</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid2">
+        <div>
+          <label for="from">From date</label>
+          <input id="from" type="date">
+        </div>
+        <div>
+          <label for="to">To date</label>
+          <input id="to" type="date">
+        </div>
+        <div>
+          <label for="sort">Sort by</label>
+          <select id="sort">
+            <option value="date-desc">Date — newest first</option>
+            <option value="date-asc">Date — oldest first</option>
+            <option value="prob-desc">Home win probability — high to low</option>
+            <option value="prob-asc">Home win probability — low to high</option>
+            <option value="conf-desc">Confidence — most certain first</option>
+          </select>
+        </div>
+        <div>
+          <label for="venue">Team plays</label>
+          <select id="venue">
+            <option value="">Home or away</option>
+            <option value="home">At home</option>
+            <option value="away">Away</option>
+          </select>
+        </div>
+        <button class="btn ghost" id="clearBtn" type="button">Clear filters</button>
+      </div>
+    </form>
+
+    <p class="count" id="count" aria-live="polite"></p>
+
+    <section class="detail" id="detail" hidden aria-label="Game detail"></section>
+
+    <div class="tablebox">
+      <table>
+        <thead>
+          <tr><th scope="col">Date</th><th scope="col">Game</th><th scope="col">Home win probability</th><th scope="col">Pick</th><th scope="col">Result</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="state" id="emptyState" hidden style="border:0;margin:0">
+        <h2>No games match</h2>
+        <p class="loader-note">Try widening the date range or clearing a filter.</p>
+      </div>
+    </div>
+    <p class="more-row"><button class="btn ghost" id="moreBtn" type="button" hidden>Show more games</button></p>
+  </main>
+
+  <footer>
+    <p id="footerNote">Probabilities come from the model described above; the contribution bars in
+      each game show which factors moved that game's prediction, and by roughly how much.</p>
+  </footer>
+</div>
+
+<script>
+"use strict";
+const PAGE = 100;
+const state = { games: [], filtered: [], shown: PAGE, selected: null };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pct = (p) => (p == null || isNaN(p)) ? "—" : Math.round(p * 100) + "%";
+const num = (x, d = 3) => (x == null || isNaN(Number(x))) ? "—" : Number(x).toFixed(d);
+
+/* ---- normalise the schema (tolerant of a few encodings) ---- */
+function normResult(g) {
+  const r = g.result;
+  if (r == null || r === "" || r === "upcoming" || r === "scheduled") return null;
+  if (typeof r === "boolean") return r ? "home" : "away";       // home win?
+  const s = String(r).trim().toLowerCase();
+  if (["home", "h", "home_win", "home win", "w"].includes(s)) return "home";
+  if (["away", "a", "away_win", "away win", "l"].includes(s)) return "away";
+  if (s === String(g.home).trim().toLowerCase()) return "home";
+  if (s === String(g.away).trim().toLowerCase()) return "away";
+  return null;
+}
+function normScore(g) {
+  const s = g.score;
+  if (s == null || s === "") return "";
+  if (typeof s === "object") {
+    const h = s.home ?? s.home_score, a = s.away ?? s.away_score;
+    return (h == null || a == null) ? "" : `${a}–${h}`;
+  }
+  return String(s);
+}
+function normGame(g, i) {
+  const p = Number(g.pred_home ?? g.p_home ?? g.prob_home);
+  const result = normResult(g);
+  const pick = isNaN(p) ? null : (p >= 0.5 ? "home" : "away");
+  return {
+    id: i,
+    date: String(g.date ?? "").slice(0, 10),
+    season: String(g.season ?? ""),
+    home: String(g.home ?? "Home"),
+    away: String(g.away ?? "Away"),
+    pred_home: isNaN(p) ? null : Math.min(1, Math.max(0, p)),
+    result, pick,
+    outcome: result == null ? "upcoming" : (pick === result ? "correct" : "wrong"),
+    score: normScore(g),
+    shap: Array.isArray(g.shap) ? g.shap
+      .map((d) => ({ f: String(d.f ?? d.feature ?? ""), v: d.v ?? d.value ?? "", s: Number(d.s ?? d.shap ?? d.contribution) }))
+      .filter((d) => d.f && !isNaN(d.s)) : []
+  };
+}
+function fmtDate(iso) {
+  if (!iso) return "—";
+  const d = new Date(iso + "T12:00:00");
+  return isNaN(d) ? iso : d.toLocaleDateString(undefined,
+    { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+}
+
+/* ---- loading, with a progress note ---- */
+async function load() {
+  $("loader").hidden = false; $("errorState").hidden = true; $("app").hidden = true;
+  const bar = $("progressBar"), fill = $("progressFill"), note = $("loaderNote");
+  bar.classList.add("indeterminate"); fill.style.width = "35%";
+  note.textContent = "Fetching predictions.json — this can take a moment on a slow connection.";
+  const started = Date.now();
+  const ticker = setInterval(() => {
+    const s = Math.round((Date.now() - started) / 1000);
+    if (s >= 4) note.textContent = `Still loading (${s}s)… the file may be large; please hang on.`;
+  }, 1000);
+  try {
+    const res = await fetch("predictions.json", { cache: "no-cache" });
+    if (!res.ok) throw new Error("predictions.json returned " + res.status);
+    let text;
+    const total = Number(res.headers.get("content-length"));
+    if (res.body && total > 0) {                       // real progress when we can measure it
+      bar.classList.remove("indeterminate");
+      const reader = res.body.getReader(), chunks = []; let got = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value); got += value.length;
+        const p = Math.min(100, Math.round(got / total * 100));
+        fill.style.width = p + "%";
+        note.textContent = `Downloading predictions… ${p}%`;
+      }
+      text = new TextDecoder().decode(
+        chunks.reduce((a, c) => { const n = new Uint8Array(a.length + c.length); n.set(a); n.set(c, a.length); return n; }, new Uint8Array()));
+    } else {
+      note.textContent = "Downloading predictions…";
+      text = await res.text();
+    }
+    note.textContent = "Reading games and building the list…";
+    const data = JSON.parse(text);
+    const games = Array.isArray(data) ? data : (data.games || []);
+    if (!Array.isArray(games)) throw new Error("predictions.json has no games list");
+    state.games = games.map(normGame);
+    renderMeta(Array.isArray(data) ? {} : (data.meta || {}));
+    buildFilterOptions();
+    $("loader").hidden = true; $("app").hidden = false;
+    applyFilters();
+  } catch (err) {
+    $("loader").hidden = true; $("errorState").hidden = false;
+    $("errorNote").textContent =
+      "The predictions file did not load (" + err.message + "). " +
+      "If you opened this page as a local file, serve the folder over HTTP instead — " +
+      "browsers block fetching predictions.json from file:// pages.";
+  } finally { clearInterval(ticker); }
+}
+
+function renderMeta(meta) {
+  $("sampleBanner").classList.toggle("on", !!meta.sample);
+  const m = meta.metrics || meta;
+  const set = (key, val) => {
+    const el = document.querySelector(`[data-metric="${key}"]`);
+    if (el) el.textContent = val;
+  };
+  set("log_loss", num(m.log_loss ?? m.logloss));
+  set("auc", num(m.auc));
+  const acc = m.accuracy;
+  set("accuracy", acc == null ? "—" : pct(Number(acc) > 1 ? Number(acc) / 100 : Number(acc)));
+  const n = m.n ?? m.n_evaluated ?? m.games_evaluated;
+  set("n", n == null ? "—" : Number(n).toLocaleString());
+  if (meta.evaluation || meta.scope) $("metricsScope").textContent = meta.evaluation || meta.scope;
+
+  const bits = [];
+  if (meta.model) bits.push(esc(meta.model));
+  if (meta.season || meta.test_season) bits.push("evaluated on " + esc(meta.test_season || meta.season));
+  if (meta.generated || meta.updated) bits.push("updated " + esc(String(meta.generated || meta.updated).slice(0, 10)));
+  const sched = meta.schedule_only || m.schedule_only;
+  if (sched && (sched.log_loss != null || sched.auc != null)) {
+    bits.push(`schedule-only baseline: log loss ${num(sched.log_loss)}, AUC ${num(sched.auc)} — barely above a coin flip`);
+  }
+  $("metaNote").innerHTML = bits.length
+    ? bits.join(" · ") + (meta.sample ? " · <strong>sample values, not real model results</strong>" : "")
+    : "Metrics will appear here once the predictions file includes them.";
+  if (meta.note) $("footerNote").textContent = meta.note;
+}
+
+function buildFilterOptions() {
+  const seasons = [...new Set(state.games.map((g) => g.season).filter(Boolean))].sort().reverse();
+  const teams = [...new Set(state.games.flatMap((g) => [g.home, g.away]))].sort();
+  $("season").innerHTML = '<option value="">All seasons</option>' +
+    seasons.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  $("team").innerHTML = '<option value="">All teams</option>' +
+    teams.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+  const dates = state.games.map((g) => g.date).filter(Boolean).sort();
+  if (dates.length) {
+    $("from").min = $("to").min = dates[0];
+    $("from").max = $("to").max = dates[dates.length - 1];
+  }
+}
+
+/* ---- filtering / sorting ---- */
+function applyFilters() {
+  const q = $("q").value.trim().toLowerCase();
+  const season = $("season").value, team = $("team").value, venue = $("venue").value;
+  const outcome = $("outcome").value, from = $("from").value, to = $("to").value;
+  let list = state.games.filter((g) => {
+    if (q && !(g.home.toLowerCase().includes(q) || g.away.toLowerCase().includes(q))) return false;
+    if (season && g.season !== season) return false;
+    if (team) {
+      if (venue === "home" && g.home !== team) return false;
+      if (venue === "away" && g.away !== team) return false;
+      if (!venue && g.home !== team && g.away !== team) return false;
+    }
+    if (outcome && g.outcome !== outcome) return false;
+    if (from && g.date < from) return false;
+    if (to && g.date > to) return false;
+    return true;
+  });
+  const by = {
+    "date-desc": (a, b) => b.date.localeCompare(a.date),
+    "date-asc": (a, b) => a.date.localeCompare(b.date),
+    "prob-desc": (a, b) => (b.pred_home ?? -1) - (a.pred_home ?? -1),
+    "prob-asc": (a, b) => (a.pred_home ?? 2) - (b.pred_home ?? 2),
+    "conf-desc": (a, b) => Math.abs((b.pred_home ?? .5) - .5) - Math.abs((a.pred_home ?? .5) - .5)
+  }[$("sort").value] || (() => 0);
+  state.filtered = list.sort(by);
+  state.shown = PAGE;
+  renderList();
+}
+
+function resultCell(g) {
+  if (g.outcome === "upcoming") return '<span class="pill upcoming">Upcoming</span>';
+  const winner = g.result === "home" ? g.home : g.away;
+  const label = g.outcome === "correct" ? "Correct" : "Wrong";
+  return `<span class="pill ${g.outcome}">${label}</span>
+          <div class="sub">${esc(winner)} won${g.score ? " · " + esc(g.score) : ""}</div>`;
+}
+
+function renderList() {
+  const list = state.filtered, slice = list.slice(0, state.shown);
+  $("count").textContent = list.length === state.games.length
+    ? `${list.length.toLocaleString()} games — select one for detail.`
+    : `${list.length.toLocaleString()} of ${state.games.length.toLocaleString()} games match — select one for detail.`;
+  $("emptyState").hidden = list.length > 0;
+  $("moreBtn").hidden = list.length <= state.shown;
+  if (!$("moreBtn").hidden)
+    $("moreBtn").textContent = `Show more games (${(list.length - state.shown).toLocaleString()} remaining)`;
+  $("rows").innerHTML = slice.map((g) => `
+    <tr tabindex="0" data-id="${g.id}" class="${state.selected === g.id ? "selected" : ""}"
+        aria-label="${esc(g.away)} at ${esc(g.home)}, ${esc(fmtDate(g.date))}">
+      <td data-label="Date">${esc(fmtDate(g.date))}<div class="sub">${esc(g.season)}</div></td>
+      <td class="matchup-cell"><span class="matchup">${esc(g.away)} <span class="at">at</span> ${esc(g.home)}</span></td>
+      <td data-label="Home win probability" class="prob-cell">
+        <span class="prob-num">${pct(g.pred_home)}</span> <span class="sub">${esc(g.home)}</span>
+        <span class="mini-bar" aria-hidden="true"><i style="width:${g.pred_home == null ? 50 : g.pred_home * 100}%"></i><b></b></span>
+      </td>
+      <td data-label="Pick">${g.pick ? esc(g.pick === "home" ? g.home : g.away) : "—"}</td>
+      <td data-label="Result">${resultCell(g)}</td>
+    </tr>`).join("");
+}
+
+/* ---- detail panel ---- */
+function showDetail(g) {
+  state.selected = g.id;
+  const p = g.pred_home;
+  const shap = [...g.shap].sort((a, b) => Math.abs(b.s) - Math.abs(a.s)).slice(0, 14);
+  const max = Math.max(...shap.map((d) => Math.abs(d.s)), 0.0001);
+  const resultLine = g.outcome === "upcoming"
+    ? "Not played yet — this is the pre-game probability."
+    : `<strong>${esc(g.result === "home" ? g.home : g.away)} won</strong>${g.score ? " " + esc(g.score) : ""} —
+       the model's pick was <strong>${g.outcome}</strong>.`;
+  $("detail").innerHTML = `
+    <div class="detail-head">
+      <div>
+        <h2>${esc(g.away)} at ${esc(g.home)}</h2>
+        <div class="sub">${esc(fmtDate(g.date))}${g.season ? " · " + esc(g.season) : ""}</div>
+      </div>
+      <button class="close" id="closeDetail" type="button">Close</button>
+    </div>
+    <div class="prob-bar" role="img" aria-label="${esc(g.home)} ${pct(p)}, ${esc(g.away)} ${pct(p == null ? null : 1 - p)}">
+      <span class="home" style="width:${p == null ? 50 : p * 100}%">${pct(p)}</span>
+      <span class="away">${pct(p == null ? null : 1 - p)}</span>
+    </div>
+    <div class="prob-labels"><span>${esc(g.home)} (home)</span><span>${esc(g.away)} (away)</span></div>
+    <p class="result-line">${resultLine}</p>
+    <h3>What moved this prediction</h3>
+    ${shap.length ? `
+      <p class="shap-note">Each bar is one factor's contribution (SHAP value). Longer bars mattered more.</p>
+      ${shap.map((d) => `
+        <div class="shap-row">
+          <div class="shap-label">${esc(d.f)} <span class="val">= ${esc(d.v)}</span></div>
+          <div class="shap-track" title="${esc(d.f)}: ${d.s > 0 ? "+" : ""}${d.s.toFixed(3)}">
+            <span class="shap-fill ${d.s >= 0 ? "pos" : "neg"}" style="width:${Math.abs(d.s) / max * 50}%"></span>
+          </div>
+        </div>`).join("")}
+      <div class="shap-axis"><span class="l">← pushes towards ${esc(g.away)}</span>
+        <span class="r">pushes towards ${esc(g.home)} →</span></div>`
+    : '<p class="shap-note">No factor breakdown is included for this game in the predictions file.</p>'}`;
+  $("detail").hidden = false;
+  $("closeDetail").addEventListener("click", () => {
+    $("detail").hidden = true; state.selected = null; renderList();
+  });
+  renderList();
+  $("detail").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* ---- events ---- */
+["q", "season", "team", "venue", "outcome", "from", "to", "sort"].forEach((id) =>
+  $(id).addEventListener(id === "q" ? "input" : "change", applyFilters));
+$("controls").addEventListener("submit", (e) => e.preventDefault());
+$("clearBtn").addEventListener("click", () => {
+  ["q", "season", "team", "venue", "outcome", "from", "to"].forEach((id) => { $(id).value = ""; });
+  $("sort").value = "date-desc";
+  applyFilters();
+});
+$("moreBtn").addEventListener("click", () => { state.shown += PAGE; renderList(); });
+$("retryBtn").addEventListener("click", load);
+$("rows").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) showDetail(state.games[Number(tr.dataset.id)]);
+});
+$("rows").addEventListener("keydown", (e) => {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) { e.preventDefault(); showDetail(state.games[Number(tr.dataset.id)]); }
+});
+
+load();
+</script>
+</body>
+</html>
