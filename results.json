@@ -28,15 +28,15 @@
       ]
     },
     "form_only": {
-      "logloss": 0.6089280843734741,
-      "brier": 0.21016570925712585,
-      "auc": 0.721261410714761,
+      "logloss": 0.6094244718551636,
+      "brier": 0.2103920727968216,
+      "auc": 0.7207213700841888,
       "n": 1352,
       "calibration": [
         {
-          "n": 149,
-          "predicted": 0.23999999463558197,
-          "actual": 0.201
+          "n": 151,
+          "predicted": 0.2409999966621399,
+          "actual": 0.219
         },
         {
           "n": 166,
@@ -44,183 +44,183 @@
           "actual": 0.343
         },
         {
-          "n": 206,
+          "n": 205,
           "predicted": 0.45399999618530273,
-          "actual": 0.481
+          "actual": 0.463
         },
         {
-          "n": 266,
-          "predicted": 0.5559999942779541,
-          "actual": 0.564
+          "n": 261,
+          "predicted": 0.5540000200271606,
+          "actual": 0.571
         },
         {
-          "n": 243,
-          "predicted": 0.652999997138977,
-          "actual": 0.671
+          "n": 245,
+          "predicted": 0.6510000228881836,
+          "actual": 0.661
         },
         {
-          "n": 322,
-          "predicted": 0.7879999876022339,
-          "actual": 0.792
+          "n": 324,
+          "predicted": 0.7870000004768372,
+          "actual": 0.796
         }
       ]
     },
     "schedule_only": {
-      "logloss": 0.6908635497093201,
-      "brier": 0.2487773597240448,
-      "auc": 0.5239314514340463,
+      "logloss": 0.69140625,
+      "brier": 0.2490307092666626,
+      "auc": 0.5224721219272022,
       "n": 1352,
       "calibration": [
         {
           "n": 17,
-          "predicted": 0.26100000739097595,
+          "predicted": 0.25099998712539673,
           "actual": 0.471
         },
         {
           "n": 15,
-          "predicted": 0.37299999594688416,
+          "predicted": 0.367000013589859,
           "actual": 0.533
         },
         {
-          "n": 255,
-          "predicted": 0.4699999988079071,
-          "actual": 0.588
+          "n": 257,
+          "predicted": 0.47099998593330383,
+          "actual": 0.591
         },
         {
           "n": 775,
           "predicted": 0.5479999780654907,
-          "actual": 0.523
+          "actual": 0.517
         },
         {
-          "n": 263,
+          "n": 259,
           "predicted": 0.6340000033378601,
-          "actual": 0.62
+          "actual": 0.629
         },
         {
-          "n": 27,
-          "predicted": 0.7239999771118164,
-          "actual": 0.741
+          "n": 29,
+          "predicted": 0.722000002861023,
+          "actual": 0.759
         }
       ]
     },
     "schedule_plus_form": {
-      "logloss": 0.6061800718307495,
-      "brier": 0.20908740162849426,
-      "auc": 0.7241612182074643,
-      "n": 1352,
-      "calibration": [
-        {
-          "n": 141,
-          "predicted": 0.2329999953508377,
-          "actual": 0.191
-        },
-        {
-          "n": 185,
-          "predicted": 0.35199999809265137,
-          "actual": 0.378
-        },
-        {
-          "n": 215,
-          "predicted": 0.45100000500679016,
-          "actual": 0.4
-        },
-        {
-          "n": 224,
-          "predicted": 0.5519999861717224,
-          "actual": 0.616
-        },
-        {
-          "n": 261,
-          "predicted": 0.6499999761581421,
-          "actual": 0.678
-        },
-        {
-          "n": 326,
-          "predicted": 0.7850000262260437,
-          "actual": 0.785
-        }
-      ]
-    },
-    "full": {
-      "logloss": 0.5943980813026428,
-      "brier": 0.2044949233531952,
-      "auc": 0.7383320174232411,
-      "n": 1352,
-      "calibration": [
-        {
-          "n": 165,
-          "predicted": 0.21199999749660492,
-          "actual": 0.2
-        },
-        {
-          "n": 161,
-          "predicted": 0.3529999852180481,
-          "actual": 0.329
-        },
-        {
-          "n": 221,
-          "predicted": 0.45100000500679016,
-          "actual": 0.457
-        },
-        {
-          "n": 214,
-          "predicted": 0.550000011920929,
-          "actual": 0.584
-        },
-        {
-          "n": 257,
-          "predicted": 0.6489999890327454,
-          "actual": 0.669
-        },
-        {
-          "n": 334,
-          "predicted": 0.7940000295639038,
-          "actual": 0.808
-        }
-      ]
-    },
-    "full_minus_injuries": {
-      "logloss": 0.6065196394920349,
-      "brier": 0.20918558537960052,
-      "auc": 0.7242199905964177,
+      "logloss": 0.6067080497741699,
+      "brier": 0.20926828682422638,
+      "auc": 0.7235690586659334,
       "n": 1352,
       "calibration": [
         {
           "n": 144,
-          "predicted": 0.23199999332427979,
-          "actual": 0.194
+          "predicted": 0.23499999940395355,
+          "actual": 0.208
         },
         {
           "n": 182,
-          "predicted": 0.3529999852180481,
-          "actual": 0.374
+          "predicted": 0.35199999809265137,
+          "actual": 0.379
         },
         {
-          "n": 214,
+          "n": 217,
+          "predicted": 0.45100000500679016,
+          "actual": 0.387
+        },
+        {
+          "n": 225,
+          "predicted": 0.5529999732971191,
+          "actual": 0.627
+        },
+        {
+          "n": 257,
+          "predicted": 0.6499999761581421,
+          "actual": 0.677
+        },
+        {
+          "n": 327,
+          "predicted": 0.7839999794960022,
+          "actual": 0.783
+        }
+      ]
+    },
+    "full": {
+      "logloss": 0.5942684412002563,
+      "brier": 0.20438385009765625,
+      "auc": 0.738695740886953,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 164,
+          "predicted": 0.21299999952316284,
+          "actual": 0.201
+        },
+        {
+          "n": 165,
+          "predicted": 0.35499998927116394,
+          "actual": 0.321
+        },
+        {
+          "n": 219,
+          "predicted": 0.45100000500679016,
+          "actual": 0.457
+        },
+        {
+          "n": 213,
+          "predicted": 0.5509999990463257,
+          "actual": 0.601
+        },
+        {
+          "n": 256,
+          "predicted": 0.6499999761581421,
+          "actual": 0.648
+        },
+        {
+          "n": 335,
+          "predicted": 0.7929999828338623,
+          "actual": 0.818
+        }
+      ]
+    },
+    "full_minus_injuries": {
+      "logloss": 0.606203556060791,
+      "brier": 0.20908395946025848,
+      "auc": 0.7243885453722843,
+      "n": 1352,
+      "calibration": [
+        {
+          "n": 153,
+          "predicted": 0.23499999940395355,
+          "actual": 0.222
+        },
+        {
+          "n": 176,
+          "predicted": 0.35499998927116394,
+          "actual": 0.381
+        },
+        {
+          "n": 208,
           "predicted": 0.4519999921321869,
-          "actual": 0.411
+          "actual": 0.399
         },
         {
-          "n": 233,
-          "predicted": 0.5540000200271606,
-          "actual": 0.609
+          "n": 230,
+          "predicted": 0.5519999861717224,
+          "actual": 0.604
         },
         {
-          "n": 255,
-          "predicted": 0.6510000228881836,
-          "actual": 0.678
+          "n": 259,
+          "predicted": 0.6499999761581421,
+          "actual": 0.664
         },
         {
-          "n": 324,
-          "predicted": 0.7850000262260437,
-          "actual": 0.787
+          "n": 326,
+          "predicted": 0.7860000133514404,
+          "actual": 0.794
         }
       ]
     },
     "logistic_full": {
-      "logloss": 0.5939214930151624,
-      "brier": 0.2042422569802081,
-      "auc": 0.7382100369933375,
+      "logloss": 0.5939524467821852,
+      "brier": 0.2042560594381086,
+      "auc": 0.738103581345422,
       "n": 1352,
       "calibration": [
         {
@@ -229,19 +229,19 @@
           "actual": 0.202
         },
         {
-          "n": 145,
-          "predicted": 0.357,
-          "actual": 0.297
+          "n": 146,
+          "predicted": 0.358,
+          "actual": 0.301
         },
         {
           "n": 214,
-          "predicted": 0.451,
+          "predicted": 0.452,
           "actual": 0.453
         },
         {
-          "n": 240,
+          "n": 239,
           "predicted": 0.554,
-          "actual": 0.621
+          "actual": 0.619
         },
         {
           "n": 235,
@@ -256,78 +256,78 @@
       ]
     },
     "full_isotonic": {
-      "logloss": 0.6183671951293945,
-      "brier": 0.2052670270204544,
-      "auc": 0.7356706262253488,
+      "logloss": 0.6094929575920105,
+      "brier": 0.2048429250717163,
+      "auc": 0.7382798985122823,
       "n": 1352,
       "calibration": [
         {
-          "n": 145,
-          "predicted": 0.1599999964237213,
-          "actual": 0.186
+          "n": 142,
+          "predicted": 0.16099999845027924,
+          "actual": 0.176
         },
         {
-          "n": 154,
-          "predicted": 0.38600000739097595,
-          "actual": 0.344
+          "n": 155,
+          "predicted": 0.3840000033378601,
+          "actual": 0.342
         },
         {
-          "n": 252,
-          "predicted": 0.4180000126361847,
-          "actual": 0.437
+          "n": 253,
+          "predicted": 0.4169999957084656,
+          "actual": 0.431
         },
         {
-          "n": 302,
+          "n": 303,
           "predicted": 0.5709999799728394,
-          "actual": 0.632
+          "actual": 0.634
         },
         {
-          "n": 156,
-          "predicted": 0.6399999856948853,
-          "actual": 0.615
+          "n": 153,
+          "predicted": 0.640999972820282,
+          "actual": 0.621
         },
         {
-          "n": 343,
-          "predicted": 0.8019999861717224,
-          "actual": 0.808
+          "n": 346,
+          "predicted": 0.800000011920929,
+          "actual": 0.809
         }
       ]
     },
     "full_platt": {
-      "logloss": 0.5946170687675476,
-      "brier": 0.20458269119262695,
-      "auc": 0.7383320174232411,
+      "logloss": 0.5944927334785461,
+      "brier": 0.20447514951229095,
+      "auc": 0.738695740886953,
       "n": 1352,
       "calibration": [
         {
+          "n": 164,
+          "predicted": 0.21400000154972076,
+          "actual": 0.201
+        },
+        {
           "n": 165,
-          "predicted": 0.21299999952316284,
-          "actual": 0.2
+          "predicted": 0.3540000021457672,
+          "actual": 0.321
         },
         {
-          "n": 162,
-          "predicted": 0.3529999852180481,
-          "actual": 0.333
-        },
-        {
-          "n": 224,
+          "n": 222,
           "predicted": 0.44999998807907104,
-          "actual": 0.46
+          "actual": 0.455
         },
         {
-          "n": 223,
+          "n": 220,
           "predicted": 0.5509999990463257,
-          "actual": 0.587
+          "actual": 0.609
         },
         {
-          "n": 250,
-          "predicted": 0.6489999890327454,
-          "actual": 0.668
+          "n": 255,
+          "predicted": 0.6499999761581421,
+          "actual": 0.655
         },
         {
-          "n": 328,
+          "n": 326,
           "predicted": 0.7919999957084656,
-          "actual": 0.811
+          "actual": 0.816
         }
       ]
     }
@@ -335,135 +335,135 @@
   "feature_importance": [
     {
       "feature": "elo_diff",
-      "importance": 0.2167128175497055
+      "importance": 0.21482504904270172
     },
     {
       "feature": "elo_home",
-      "importance": 0.07780326157808304
+      "importance": 0.07701357454061508
     },
     {
       "feature": "out_mpg_diff",
-      "importance": 0.04972138628363609
+      "importance": 0.04874807596206665
     },
     {
       "feature": "opp_win_pct_before",
-      "importance": 0.04210939258337021
+      "importance": 0.041628044098615646
     },
     {
       "feature": "away_out_mpg",
-      "importance": 0.03435712680220604
+      "importance": 0.03745707869529724
     },
     {
       "feature": "back_to_backs_in_prev_14d",
-      "importance": 0.03252795711159706
+      "importance": 0.03204475715756416
     },
     {
       "feature": "is_high_altitude_venue",
-      "importance": 0.03109428472816944
+      "importance": 0.029518280178308487
     },
     {
       "feature": "win_pct_before",
-      "importance": 0.028394602239131927
-    },
-    {
-      "feature": "key_out_diff",
-      "importance": 0.02701529860496521
-    },
-    {
-      "feature": "home_out_mpg",
-      "importance": 0.02623029239475727
-    },
-    {
-      "feature": "rest_advantage_days",
-      "importance": 0.026027631014585495
-    },
-    {
-      "feature": "hours_since_prev_tipoff",
-      "importance": 0.025241712108254433
-    },
-    {
-      "feature": "altitude_x_rest_deficit",
-      "importance": 0.02522723563015461
-    },
-    {
-      "feature": "density_x_travel",
-      "importance": 0.024021800607442856
-    },
-    {
-      "feature": "games_in_prev_14d_incl",
-      "importance": 0.022832265123724937
-    },
-    {
-      "feature": "cumulative_travel_km_7d",
-      "importance": 0.0224214605987072
-    },
-    {
-      "feature": "cumulative_travel_km_14d",
-      "importance": 0.021534660831093788
-    },
-    {
-      "feature": "is_back_to_back",
-      "importance": 0.02043781615793705
-    },
-    {
-      "feature": "venue_elevation_m",
-      "importance": 0.020115206018090248
-    },
-    {
-      "feature": "b2b_x_travel",
-      "importance": 0.020038040354847908
-    },
-    {
-      "feature": "Distance_km",
-      "importance": 0.01908673718571663
-    },
-    {
-      "feature": "streak_before",
-      "importance": 0.017735496163368225
-    },
-    {
-      "feature": "westward_shift",
-      "importance": 0.01715429499745369
-    },
-    {
-      "feature": "games_in_prev_7d_incl",
-      "importance": 0.017096921801567078
-    },
-    {
-      "feature": "opp_streak_before",
-      "importance": 0.016658693552017212
-    },
-    {
-      "feature": "elevation_change_m",
-      "importance": 0.016331911087036133
-    },
-    {
-      "feature": "travel_advantage_km",
-      "importance": 0.015809183940291405
-    },
-    {
-      "feature": "Rest",
-      "importance": 0.015199379995465279
-    },
-    {
-      "feature": "Shift (hrs)",
-      "importance": 0.015025530941784382
-    },
-    {
-      "feature": "tz_advantage_hours",
-      "importance": 0.014999469742178917
-    },
-    {
-      "feature": "is_four_in_six",
-      "importance": 0.014246098697185516
+      "importance": 0.028120383620262146
     },
     {
       "feature": "is_three_in_four",
-      "importance": 0.013413870707154274
+      "importance": 0.02716250531375408
+    },
+    {
+      "feature": "rest_advantage_days",
+      "importance": 0.02641981653869152
+    },
+    {
+      "feature": "home_out_mpg",
+      "importance": 0.026279091835021973
+    },
+    {
+      "feature": "hours_since_prev_tipoff",
+      "importance": 0.024970829486846924
     },
     {
       "feature": "rest_deficit_x_travel",
-      "importance": 0.013378138653934002
+      "importance": 0.024793175980448723
+    },
+    {
+      "feature": "key_out_diff",
+      "importance": 0.024492863565683365
+    },
+    {
+      "feature": "games_in_prev_14d_incl",
+      "importance": 0.02388208918273449
+    },
+    {
+      "feature": "density_x_travel",
+      "importance": 0.02361210435628891
+    },
+    {
+      "feature": "altitude_x_rest_deficit",
+      "importance": 0.0233977809548378
+    },
+    {
+      "feature": "cumulative_travel_km_7d",
+      "importance": 0.02264685556292534
+    },
+    {
+      "feature": "cumulative_travel_km_14d",
+      "importance": 0.02101151831448078
+    },
+    {
+      "feature": "westward_shift",
+      "importance": 0.02050081454217434
+    },
+    {
+      "feature": "Distance_km",
+      "importance": 0.020095467567443848
+    },
+    {
+      "feature": "venue_elevation_m",
+      "importance": 0.020030954852700233
+    },
+    {
+      "feature": "b2b_x_travel",
+      "importance": 0.01867780275642872
+    },
+    {
+      "feature": "games_in_prev_7d_incl",
+      "importance": 0.017711743712425232
+    },
+    {
+      "feature": "streak_before",
+      "importance": 0.017221298068761826
+    },
+    {
+      "feature": "opp_streak_before",
+      "importance": 0.016619574278593063
+    },
+    {
+      "feature": "elevation_change_m",
+      "importance": 0.016397807747125626
+    },
+    {
+      "feature": "travel_advantage_km",
+      "importance": 0.015902679413557053
+    },
+    {
+      "feature": "is_four_in_six",
+      "importance": 0.015852084383368492
+    },
+    {
+      "feature": "Shift (hrs)",
+      "importance": 0.015008363872766495
+    },
+    {
+      "feature": "Rest",
+      "importance": 0.014621956273913383
+    },
+    {
+      "feature": "tz_advantage_hours",
+      "importance": 0.013335702940821648
+    },
+    {
+      "feature": "is_back_to_back",
+      "importance": 0.0
     },
     {
       "feature": "eastward_shift",

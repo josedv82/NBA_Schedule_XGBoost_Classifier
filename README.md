@@ -91,8 +91,8 @@ a ranking with decimals.
 
 ## Results
 
-Run on real data, 23 December 2026. Features pulled season by
-season from the airball API (same tables `prepare_data.R` builds):
+Run on real data, 24 December 2026. Features built season by
+season with `prepare_data.R` (airball on hoopR history):
 2018-19 to 2025-26, regular season and playoffs. Train on
 2018-19 to 2024-25 (9,002 games), validate on 2024-25, test on
 2025-26 (1,352 games). One row per game, home perspective.
@@ -104,13 +104,15 @@ Same split, same tuning, features removed:
 
 | variant | log loss | Brier | AUC |
 |---|---|---|---|
-| always home (train rate) | 0.687 | 0.247 | 0.500 |
-| schedule only | 0.691 | 0.249 | 0.524 |
+| always home (train rate) | 0.686 | 0.247 | 0.500 |
+| schedule only | 0.691 | 0.249 | 0.522 |
 | form only (Elo, win %, streak) | 0.609 | 0.210 | 0.721 |
 | schedule + form | 0.606 | 0.209 | 0.724 |
-| schedule + form + interactions | 0.607 | 0.209 | 0.724 |
-| full: + injury availability | 0.594 | 0.205 | 0.738 |
+| schedule + form + interactions | 0.606 | 0.209 | 0.724 |
+| full: + injury availability | 0.594 | 0.204 | 0.739 |
 | logistic regression, full features | 0.594 | 0.204 | 0.738 |
+
+![What each piece adds](ablation.svg)
 
 Read that plainly. Schedule on its own is barely better than a
 coin flip and worse than always picking the home team on log
@@ -127,12 +129,31 @@ season. Form with Elo is 0.609 and 0.721 before schedule or
 injuries enter.
 
 Calibration of the full model is close: games put at 21% went to
-the home team 20% of the time, at 79% predicted, 81% actual, the
+the home team 20% of the time, at 79% predicted, 82% actual, the
 middle within a few points. Platt and isotonic calibration, fit
 on the validation season, did not improve the test season
-(0.595 and 0.618), so the raw probabilities stand. A plain
+(0.594 and 0.609), so the raw probabilities stand.
+
+![Calibration, full model](calibration.svg)
+
+When the model says 60%, the home team wins about 60% of the
+time. That is the minimum bar for calling these probabilities. A plain
 logistic regression matches XGBoost here; the ceiling is the
 features, not the algorithm.
+
+![What the model leans on](feature_importance.svg)
+
+Team strength first, who is out second, schedule third. The
+SHAP plot says the same thing game by game: a big Elo gap moves
+the probability a long way, a rest edge moves it a little, and
+travel into the game barely moves it at all.
+
+![SHAP, full model](shap.svg)
+
+Visuals are regenerated from `results.json` by `make_visuals.py`,
+and the SHAP plot by `make_shap.py`, which refits the full model
+on the same split. The old SHAP force plot came from the 2021
+model with the leakage in it, so it is gone.
 
 ## Injury prediction: feasibility test
 
