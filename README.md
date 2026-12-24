@@ -18,7 +18,7 @@ highest first, and League, Model for the track record and calibration.
 This repo's old search site is gone; its address forwards to League,
 Model. Games today and tomorrow use the newest injury report (players
 listed Out only). One naming trap: this model's Elo carries over from
-last season (ratings regress 25% toward 1500), while the Elo in the
+last season, while the Elo in the
 app's Game comparison restarts at 1500 every season, so the arrows say
 "Home Elo (model)" and "Away Elo (model)" and the numbers differ,
 typically by about 80 points. Both are right.
