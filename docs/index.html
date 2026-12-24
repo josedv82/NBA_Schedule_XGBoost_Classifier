@@ -457,7 +457,7 @@ function normGame(g, i) {
     away: String(g.away ?? "Away"),
     pred_home: isNaN(p) ? null : Math.min(1, Math.max(0, p)),
     result, pick,
-    outcome: result == null ? "upcoming" : (pick === result ? "correct" : "wrong"),
+    outcome: result == null ? (String(g.split ?? "") === "upcoming" ? "upcoming" : "unplayed") : (pick === result ? "correct" : "wrong"),
     score: g.actual ? `${g.home} ${g.actual.home_score}–${g.actual.away_score} ${g.away}` : normScore(g),
     split: String(g.split ?? ""),
     shap: Array.isArray(g.shap) ? g.shap
@@ -624,6 +624,7 @@ function applyFilters() {
 
 function resultCell(g) {
   if (g.outcome === "upcoming") return '<span class="pill upcoming">Upcoming</span>';
+  if (g.outcome === "unplayed") return '<span class="pill upcoming">Not played</span>';
   const winner = g.result === "home" ? g.home : g.away;
   const label = g.outcome === "correct" ? "Correct" : "Wrong";
   return `<span class="pill ${g.outcome}">${label}</span>
@@ -659,7 +660,7 @@ function forcePlot(g, shap) {
   const max=Math.max(...shap.map(d=>Math.abs(d.s)),0.0001);
   const scale=(plotR-plotL)/2/max, H=top+shap.length*rowH+118;
   const pred=g.pred_home==null?null:(g.pred_home>=0.5?"WIN":"LOSE");
-  const outcome=g.outcome==="upcoming"?"UPCOMING":(g.result==="home"?"WIN":"LOSS");
+  const outcome=g.outcome==="upcoming"?"UPCOMING":g.outcome==="unplayed"?"NOT PLAYED":(g.result==="home"?"WIN":"LOSS");
   const ticks=[-max,-max/2,0,max/2,max];
   const rows=shap.map((d,i)=>{
     const y=top+i*rowH, w=Math.max(3,Math.abs(d.s)*scale), win=d.s>=0;
@@ -683,6 +684,8 @@ function showDetail(g) {
   const max = Math.max(...shap.map((d) => Math.abs(d.s)), 0.0001);
   const resultLine = g.outcome === "upcoming"
     ? "Not played yet — this is the pre-game probability."
+    : g.outcome === "unplayed"
+    ? "This game has no recorded result (postponed or cancelled) — shown for the pre-game probability only."
     : `<strong>${esc(g.result === "home" ? g.home : g.away)} won</strong>${g.score ? " " + esc(g.score) : ""} —
        the model's pick was <strong>${g.outcome}</strong>.`;
   $("detail").innerHTML = `
