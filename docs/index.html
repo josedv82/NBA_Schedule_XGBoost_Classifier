@@ -34,10 +34,23 @@
   .metric .sub{font-size:.85rem;color:var(--muted)}
   .meta-note{font-size:.88rem;color:var(--muted);margin:6px 0 0}
 
-  .honest{background:var(--paper);border:1px solid var(--line);border-left:4px solid var(--blue);
-    border-radius:var(--radius);padding:14px 18px;margin:18px 0}
-  .honest h2{font-size:1.05rem;margin-bottom:4px}
-  .honest p{margin:0;color:#4a4238;font-size:.95rem}
+  .honest{background:var(--paper);border:1px solid var(--line);
+    border-radius:var(--radius);padding:16px 18px;margin:18px 0}
+  .honest h2{font-size:1.15rem;margin-bottom:6px}
+  .honest p{margin:0 0 10px;color:#4a4238;font-size:.96rem;max-width:78ch}
+  .honest p:last-child{margin-bottom:0}
+  .score-rows{max-width:560px;margin:12px 0 8px;font-size:.93rem}
+  .score-rows div{display:grid;grid-template-columns:1fr 92px 72px;gap:10px;
+    padding:6px 0;border-bottom:1px solid var(--line-soft);font-variant-numeric:tabular-nums}
+  .score-rows div.head{color:var(--muted);font-size:.75rem;font-weight:700;
+    letter-spacing:.07em;text-transform:uppercase}
+  .score-rows div:last-child{border-bottom:0}
+  .score-rows .n{text-align:right}
+  .honest details{border-top:1px solid var(--line-soft);padding:10px 0 2px;margin-top:10px}
+  .honest summary{cursor:pointer;font-weight:700;color:var(--ink)}
+  .honest details ul{margin:8px 0 8px;padding-left:20px;color:#4a4238;font-size:.95rem;max-width:78ch}
+  .honest details li{margin:0 0 6px}
+  .honest details p{margin-top:8px}
 
   /* loader / states */
   .state{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);
@@ -144,8 +157,10 @@
   <header>
     <p class="eyebrow">NBA · XGBoost</p>
     <h1>Game predictions</h1>
-    <p class="lede">Win probabilities for each game from an XGBoost model, with the factors that
-      pushed each prediction one way or the other. Pick a game to see the detail.</p>
+    <p class="lede">Before tip-off, each game gets one number: the probability that the home
+      team wins. This page lists those probabilities game by game. Open a game to see the
+      result, if it has been played, and the factors that pushed the prediction one way
+      or the other.</p>
     <div class="sample-banner" id="sampleBanner" role="note">
       <strong>Sample data.</strong> The games below are a small example file so the page can be
       tested. Real predictions will replace it.
@@ -160,13 +175,95 @@
     <p class="meta-note" id="metaNote">Metrics will appear here once the predictions file includes them.</p>
   </header>
 
-  <div class="honest">
-    <h2>How to read this</h2>
-    <p>A probability is not a promise: a team given 70% still loses about three times in ten.
-      Schedule alone — rest, travel and home court — barely beats a coin flip, so most of what
-      the model adds comes from team strength and recent form. Judge it on the log loss and AUC
-      above over many games, not on any single result.</p>
-  </div>
+  <section class="honest" aria-label="What the model is and what it found">
+    <h2>What the model is, and what it found</h2>
+    <p>The model estimates the home team's chance of winning, using only information available
+      before tip-off: how strong the two teams have been, who is listed as unavailable, and
+      what each team's schedule has looked like. It does not use betting lines, player
+      tracking, or anything from the game itself.</p>
+    <p>The short answer on the schedule is that it matters less than it feels like it should.
+      On its own, rest, travel and home court barely beat a coin flip, and on log loss they
+      do worse than simply always picking the home team. Team strength does most of the work.
+      Knowing who is out adds a real improvement on top of that. The schedule is a nudge,
+      not the story.</p>
+    <div class="score-rows" aria-label="Held-out test season scores by model variant">
+      <div class="head"><span>Model variant</span><span class="n">Log loss</span><span class="n">AUC</span></div>
+      <div><span>Always pick the home team</span><span class="n">0.686</span><span class="n">0.500</span></div>
+      <div><span>Schedule only</span><span class="n">0.691</span><span class="n">0.522</span></div>
+      <div><span>Team strength and form only</span><span class="n">0.609</span><span class="n">0.721</span></div>
+      <div><span>Full model, with injury availability</span><span class="n">0.594</span><span class="n">0.739</span></div>
+    </div>
+    <p>Log loss scores the probabilities themselves, not just the picks: lower is better, and
+      confident wrong answers are punished hard. AUC is about ranking: 0.50 is a coin flip,
+      and higher means the model usually gave the eventual winner the higher probability.
+      These numbers are from the held-out 2025-26 season described below.</p>
+
+    <details>
+      <summary>What goes into each prediction</summary>
+      <ul>
+        <li><strong>Team strength and form.</strong> A rolling Elo rating for each team, plus
+          win percentage, streak and recent results. All of it comes from games played
+          before this one.</li>
+        <li><strong>Who is available.</strong> Players listed as unavailable, weighted by the
+          minutes they usually play, so a starter being out counts for more than a bench
+          player being out.</li>
+        <li><strong>The schedule.</strong> Rest in days and hours, back-to-backs, games in the
+          previous 7 and 14 days, travel distance, time-zone shift and venue altitude.
+          Most schedule features are entered as the home team's value compared with the
+          away team's, so what matters is who has the edge, not the raw number alone.</li>
+      </ul>
+    </details>
+
+    <details>
+      <summary>How it was trained and tested</summary>
+      <p>The model was trained on games from 2018-19 to 2024-25, 9,002 games in total.
+        The 2024-25 season was used to choose the settings, including the Elo constants
+        and the model tuning. The 2025-26 season, 1,352 games, was held back and used
+        once, at the end, to score the finished model. That is the season the metrics at
+        the top of this page come from, so they are not flattered by the model having
+        seen those games in training.</p>
+      <p>Games that have been played show the result and whether the pick was right.
+        Games not yet played are labelled Upcoming and use the same fitted model, with
+        no refitting on the test season. For upcoming games, each team's form and Elo
+        are frozen at its last played game, and injury availability is set to a typical
+        value for both teams, because the injury status is not known yet. Treat those
+        probabilities as rougher than the ones for played games.</p>
+    </details>
+
+    <details>
+      <summary>How to read a game</summary>
+      <p>A probability is not a promise. A team given 70% still loses about three times in
+        ten, and that is the model working as intended, not failing. Judge it over many
+        games, on the log loss and AUC, not on any single result. The probabilities are
+        also roughly calibrated: in the test season, games put at about 79% for the home
+        team were won by the home team 82% of the time, and games put at about 21% were
+        won 20% of the time.</p>
+      <p>Open a game and the arrows show what moved that prediction. Red arrows push
+        towards a home win, blue arrows push towards a home loss. They are sorted by the
+        size of their contribution, biggest first, and each label shows the feature and
+        its value in this game, as feature = value. A longer arrow mattered more to the
+        model. That shows what the model leaned on; it is not proof that the factor
+        caused the result.</p>
+    </details>
+
+    <details>
+      <summary>What it does not know</summary>
+      <ul>
+        <li>Matchups, tactics and anything that happens after tip-off. There is no player
+          tracking, no box score from the game itself and no betting line in here, so
+          the numbers are modest on purpose.</li>
+        <li>The flight a team actually took. Travel is arena-to-arena distance, a load
+          proxy, not sleep, delays or time on the ground.</li>
+        <li>Exactly how much a missing player matters. Availability is weighted by usual
+          minutes, so rookies and players whose role has changed are approximate, and a
+          late scratch after the last report will be missed.</li>
+        <li>Trades, beyond what results since the trade reveal. Elo and form only catch
+          up once the new roster has played.</li>
+      </ul>
+      <p>Strength first, availability second, schedule a nudge. That ordering is the
+        finding, and it is also the limit of what this model can say.</p>
+    </details>
+  </section>
 
   <div class="state" id="loader" role="status" aria-live="polite">
     <div class="spinner" aria-hidden="true"></div>
@@ -519,7 +616,10 @@ function showDetail(g) {
     <p class="result-line">${resultLine}</p>
     <h3>What moved this prediction</h3>
     ${shap.length ? `
-      <p class="shap-note">Red arrows push towards a ${esc(g.home)} win, blue towards a loss. Longer arrows mattered more.</p>
+      <p class="shap-note">Red arrows push towards a ${esc(g.home)} win, blue towards a loss.
+        They are sorted by size of contribution, biggest first, and each label shows the
+        feature and its value in this game. Longer arrows mattered more to the model.
+        That is what the model leaned on, not proof the factor caused the result.</p>
       ${forcePlot(g, shap)}`
     : '<p class="shap-note">No factor breakdown is included for this game in the predictions file.</p>'}`;
   $("detail").hidden = false;

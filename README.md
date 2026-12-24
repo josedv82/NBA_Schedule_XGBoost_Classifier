@@ -11,7 +11,7 @@ when the answer is "not much".
 
 ## Explore the predictions
 
-Search every game from 2025-26 and 2026-27, filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/).
+Search every game from 2025-26 and 2026-27, filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/). Games not yet played are labelled Upcoming; for those, form and Elo are frozen at each team's last played game and injury availability is set to a typical value for both teams, because the status is not known yet.
 
 ## Data
 
@@ -78,9 +78,10 @@ a ranking with decimals.
 
 ## Limitations
 
-- Schedule is a small part of why teams win. Talent, matchups and
-  who is actually available that night matter more, and none of
-  that is in here. Expect modest numbers.
+- Schedule is a small part of why teams win. Talent and matchups
+  matter more and are not in here; availability is in here only as
+  who is listed unavailable before tip-off, weighted by usual
+  minutes. Expect modest numbers.
 - Elo and form know nothing about trades mid-season beyond results
   since. Injury weighting uses last season's minutes, so a player
   whose role grew this year is underweighted, and rookies get a
