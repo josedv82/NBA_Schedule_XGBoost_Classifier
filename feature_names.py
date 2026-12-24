@@ -15,7 +15,7 @@ Differences are home minus away unless the meaning says otherwise.
 DISPLAY_NAMES = {
     # --- strength and form (train_model.py) ---
     "elo_diff": "Elo difference",
-    "elo_home": "Home Elo",
+    "elo_home": "Home Elo (model)",
     "win_pct_before": "Win % before",
     "opp_win_pct_before": "Opponent win % before",
     "streak_before": "Streak before",
@@ -83,7 +83,7 @@ DISPLAY_NAMES = {
     "streak_diff": "Streak difference",
     "last10_win_pct_diff": "Last-10 win % difference",
     "margin_per_game_diff": "Scoring margin difference",
-    "elo_away": "Away Elo",
+    "elo_away": "Away Elo (model)",
     "elo_diff_home_adj": "Elo difference (incl. home advantage)",
     "out_mpg_home": "Home minutes unavailable",
     "out_mpg_away": "Away minutes unavailable",
@@ -98,7 +98,7 @@ DISPLAY_NAMES = {
 
 MEANINGS = {
     "elo_diff": "Home Elo plus home advantage, minus away Elo, before tip-off.",
-    "elo_home": "Home team's Elo rating before tip-off.",
+    "elo_home": "Home team's Elo rating before tip-off. This is the model's Elo: it carries over from last season (pulled part-way back to 1500), while the Elo in the app's comparison restarts at 1500 every season, so the two numbers differ, typically by about 80 points. Both are right; they are not the same rating.",
     "win_pct_before": "Home team's win percentage this season, before this game.",
     "opp_win_pct_before": "Away team's win percentage this season, before this game.",
     "streak_before": "Home team's streak: positive is wins in a row, negative losses.",
@@ -162,7 +162,7 @@ MEANINGS = {
     "streak_diff": "Streak, home minus away.",
     "last10_win_pct_diff": "Win percentage over the last 10 games, home minus away.",
     "margin_per_game_diff": "Average scoring margin per game this season, home minus away.",
-    "elo_away": "Away team's Elo rating before tip-off.",
+    "elo_away": "Away team's Elo rating before tip-off. This is the model's Elo: it carries over from last season (pulled part-way back to 1500), while the Elo in the app's comparison restarts at 1500 every season, so the two numbers differ, typically by about 80 points. Both are right; they are not the same rating.",
     "elo_diff_home_adj": "Home Elo plus home advantage, minus away Elo.",
     "out_mpg_home": "Usual minutes of home players listed out.",
     "out_mpg_away": "Usual minutes of away players listed out.",

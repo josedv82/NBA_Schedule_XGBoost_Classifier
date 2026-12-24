@@ -9,9 +9,19 @@ The point is not to beat the market. It is to measure how much of a
 result the schedule can explain on its own, and to say so honestly
 when the answer is "not much".
 
-## Explore the predictions
+## Where the predictions show
 
-Search every game from 2018-19 to 2026-27 (training seasons labelled in-sample, 2024-25 validation, 2025-26 held-out test), filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/). Games not yet played are labelled Upcoming; for those, form and Elo are frozen at each team's last played game. Games today and tomorrow use the newest injury report (players listed Out only); later games have injury availability set to a typical value for both teams, because the status is not known yet.
+In the main app, [NBA Schedule Density](https://josedv82.github.io/NBA-Game-Density-App/web/):
+the Game screen's Win chance card (each team's next game and games
+already played, never a later game) with the 12 largest SHAP arrows,
+highest first, and League, Model for the track record and calibration.
+This repo's old search site is gone; its address forwards to League,
+Model. Games today and tomorrow use the newest injury report (players
+listed Out only). One naming trap: this model's Elo carries over from
+last season (ratings regress 25% toward 1500), while the Elo in the
+app's Game comparison restarts at 1500 every season, so the arrows say
+"Home Elo (model)" and "Away Elo (model)" and the numbers differ,
+typically by about 80 points. Both are right.
 
 ## App feed
 
@@ -83,7 +93,7 @@ uses home, away and difference versions of the same ideas.
 | Code name | Plain name | Meaning |
 |---|---|---|
 | `elo_diff` | Elo difference | Home Elo plus home advantage, minus away Elo, before tip-off. |
-| `elo_home` | Home Elo | Home team's Elo rating before tip-off. |
+| `elo_home` | Home Elo (model) | Home team's model Elo before tip-off; carries over from last season, unlike the app comparison Elo, which restarts each season. |
 | `win_pct_before` | Win % before | Home team's win percentage this season, before this game. |
 | `opp_win_pct_before` | Opponent win % before | Away team's win percentage this season, before this game. |
 | `streak_before` | Streak before | Home team's streak: positive is wins in a row, negative losses. |
@@ -147,7 +157,7 @@ uses home, away and difference versions of the same ideas.
 | `streak_diff` | Streak difference | Streak, home minus away. |
 | `last10_win_pct_diff` | Last-10 win % difference | Win percentage over the last 10 games, home minus away. |
 | `margin_per_game_diff` | Scoring margin difference | Average scoring margin per game this season, home minus away. |
-| `elo_away` | Away Elo | Away team's Elo rating before tip-off. |
+| `elo_away` | Away Elo (model) | Away team's model Elo before tip-off; carries over from last season, unlike the app comparison Elo, which restarts each season. |
 | `elo_diff_home_adj` | Elo difference (incl. home advantage) | Home Elo plus home advantage, minus away Elo. |
 | `out_mpg_home` | Home minutes unavailable | Usual minutes of home players listed out. |
 | `out_mpg_away` | Away minutes unavailable | Usual minutes of away players listed out. |
@@ -310,5 +320,7 @@ superseded; do not use their numbers.
   that builds the schedule features.
 - [airball_api](https://github.com/josedv82/airball_api) — the same
   metrics over HTTP.
-- [Road Trip Report](https://josedv82.github.io/road-trip-report/)
-  — what a team's next two weeks actually look like.
+- [NBA Schedule Density](https://josedv82.github.io/NBA-Game-Density-App/web/)
+  — the one app: schedule density, Team, Next stretch (the old Road
+  Trip Report) and this model's win chance. The old Road Trip Report
+  and prediction sites forward into it.
