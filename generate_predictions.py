@@ -57,7 +57,7 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "predictions.json")
 SEASONS = list(range(2018, 2027))          # 2018-19 .. 2026-27
 TEST_SEASON = 2025
-PREDICT_SEASONS = (2025, 2026)
+PREDICT_SEASONS = tuple(range(2018,2027))
 ELO_K, ELO_HOME, ELO_START = 10.0, 40.0, 1500.0
 
 NICKNAME_TO_TRI = {
@@ -387,7 +387,7 @@ def main():
     for row_pos, i in enumerate(pred_idx):
         r = records[i]
         sv = shap_vals[row_pos]
-        top = np.argsort(-np.abs(sv))[:8]
+        top = np.argsort(-sv)[:8]  # signed, higher to lower
         shap_top = [{
             "f": feature_names[j],
             "v": (None if math.isnan(X[i, j]) else round(float(X[i, j]), 3)),
@@ -396,6 +396,7 @@ def main():
         out_games.append({
             "date": r["date"],
             "season": f"{r['season']}-{str(r['season'] + 1)[-2:]}",
+            "split": ("current" if r["season"]==2026 and r["played"] else "upcoming" if r["season"]==2026 else "test" if r["season"]==2025 else "validation" if r["season"]==2024 else "train"),
             "home": r["home"],
             "away": r["away"],
             "pred_home": round(float(pred_all[i]), 4),
@@ -414,7 +415,8 @@ def main():
                      "Elo K=10 home+40 pregame, carried across seasons",
             "train_seasons": "2018-19..2024-25",
             "test_season": "2025-26",
-            "predict_seasons": ["2025-26", "2026-27"],
+            "predict_seasons": [f"{s}-{str(s+1)[-2:]}" for s in PREDICT_SEASONS],
+            "split_note": "Trained on 2018-19 to 2024-25 (2024-25 was the validation season for model choices and is included in the final fit). 2025-26 is held out: the model never saw it in training. 2026-27 is current/upcoming. Earlier seasons shown are in-sample training predictions, not held-out evidence.",
             "note": "2026-27 predicted with the model fitted on <2025-26 (no refit). "
                     "Injury features for unplayed games are set to the train median "
                     "for both teams (advantage 0; status not yet known); "
@@ -426,9 +428,21 @@ def main():
         },
         "games": out_games,
     }
-    with open(OUT, "w") as fh:
-        json.dump(payload, fh, separators=(",", ":"))
-    size = os.path.getsize(OUT)
+    outdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
+    os.makedirs(outdir, exist_ok=True)
+    files=[]
+    for s in PREDICT_SEASONS:
+        label=f"{s}-{str(s+1)[-2:]}"
+        gs=[g for g in out_games if g["season"]==label]
+        fn=f"predictions-{s}.json"; files.append(fn)
+        with open(os.path.join(outdir,fn),"w") as fh:
+            json.dump({"season":label,"games":gs},fh,separators=(",",":"))
+        print(fn, os.path.getsize(os.path.join(outdir,fn)), len(gs), flush=True)
+    payload["meta"]["files"]=files
+    payload["games"]=[]
+    with open(os.path.join(outdir,"predictions.json"),"w") as fh:
+        json.dump(payload,fh,separators=(",",":"))
+    size = os.path.getsize(os.path.join(outdir,"predictions.json"))
     by_season = defaultdict(lambda: [0, 0])
     for g in out_games:
         by_season[g["season"]][0] += 1
