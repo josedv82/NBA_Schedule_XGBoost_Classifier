@@ -112,7 +112,7 @@ Same split, same tuning, features removed:
 | full: + injury availability | 0.594 | 0.204 | 0.739 |
 | logistic regression, full features | 0.594 | 0.204 | 0.738 |
 
-![What each piece adds](ablation.svg)
+![What each piece adds](ablation.svg?v=2)
 
 Read that plainly. Schedule on its own is barely better than a
 coin flip and worse than always picking the home team on log
@@ -134,21 +134,21 @@ middle within a few points. Platt and isotonic calibration, fit
 on the validation season, did not improve the test season
 (0.594 and 0.609), so the raw probabilities stand.
 
-![Calibration, full model](calibration.svg)
+![Calibration, full model](calibration.svg?v=2)
 
 When the model says 60%, the home team wins about 60% of the
 time. That is the minimum bar for calling these probabilities. A plain
 logistic regression matches XGBoost here; the ceiling is the
 features, not the algorithm.
 
-![What the model leans on](feature_importance.svg)
+![What the model leans on](feature_importance.svg?v=2)
 
 Team strength first, who is out second, schedule third. The
 SHAP plot says the same thing game by game: a big Elo gap moves
 the probability a long way, a rest edge moves it a little, and
 travel into the game barely moves it at all.
 
-![SHAP, full model](shap.svg)
+![SHAP, full model](shap.svg?v=2)
 
 One game, to see the pushes directly. New York Knicks at
 Philadelphia 76ers, 11 February 2026: the model said 49% home,
@@ -157,7 +157,7 @@ heavy travel week pushed toward New York; the travel advantage
 column and who was out pushed back. That is most games in this
 model: strength first, availability second, schedule a nudge.
 
-![SHAP force plot, Knicks at 76ers](shap_force.svg)
+![SHAP force plot, Knicks at 76ers](shap_force.svg?v=2)
 
 Visuals are regenerated from `results.json` by `make_visuals.py`,
 and the SHAP plots by `make_shap.py` and `make_shap_force.py`,
