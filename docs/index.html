@@ -34,6 +34,13 @@
   .metric .sub{font-size:.85rem;color:var(--muted)}
   .meta-note{font-size:.88rem;color:var(--muted);margin:6px 0 0}
 
+  .about-row{margin:14px 0 0}
+  .about-btn{background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:7px 14px;font:inherit;font-size:.9rem;font-weight:700;color:var(--ink);cursor:pointer}
+  .about-btn:hover{border-color:var(--brick);color:var(--brick)}
+  .glossary{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:4px 22px;margin:10px 0 4px}
+  .glossary div{padding:6px 0;border-bottom:1px solid var(--line-soft)}
+  .glossary dt{font-weight:700;font-size:.92rem}
+  .glossary dd{margin:2px 0 0;color:#4a4238;font-size:.9rem}
   .honest{background:var(--paper);border:1px solid var(--line);
     border-radius:var(--radius);padding:16px 18px;margin:18px 0}
   .honest h2{font-size:1.15rem;margin-bottom:6px}
@@ -179,7 +186,8 @@
     <p class="meta-note" id="metaNote">Metrics will appear here once the predictions file includes them.</p>
   </header>
 
-  <section class="honest" aria-label="What the model is and what it found">
+  <p class="about-row"><button class="about-btn" id="aboutBtn" type="button" aria-expanded="false" aria-controls="aboutPanel">About the model &amp; glossary</button></p>
+  <section class="honest" id="aboutPanel" hidden aria-label="What the model is and what it found">
     <h2>What the model is, and what it found</h2>
     <p>The model estimates the home team's chance of winning, using only information available
       before tip-off: how strong the two teams have been, who is listed as unavailable, and
@@ -231,9 +239,10 @@
         predictions are in-sample, because the model was fitted or tuned on those
         seasons, so they will look better than the model deserves. The test season is
         the honest score. Games that have been played show the result and whether the
-        pick was right. Games not yet played are labelled Upcoming and use the same
-        fitted model, with
-        no refitting on the test season. For upcoming games, each team's form and Elo
+        pick was right. Only each team's next game is shown among games not yet played, labelled
+        Upcoming; later fixtures are not listed, because form, Elo and availability
+        will have moved by then. That next game uses the same fitted model, with
+        no refitting on the test season. For it, each team's form and Elo
         are frozen at its last played game, and injury availability is set to a typical
         value for both teams, because the injury status is not known yet. Treat those
         probabilities as rougher than the ones for played games.</p>
@@ -272,6 +281,26 @@
       </ul>
       <p>Strength first, availability second, schedule a nudge. That ordering is the
         finding, and it is also the limit of what this model can say.</p>
+    </details>
+
+    <details>
+      <summary>Glossary: model terms</summary>
+      <dl class="glossary">
+        <div><dt>Probability</dt><dd>The model's estimated chance the home team wins, before tip-off. 70% still loses about three times in ten.</dd></div>
+        <div><dt>Log loss</dt><dd>Scores the probabilities, not just the picks. Lower is better; confident wrong answers are punished hard.</dd></div>
+        <div><dt>AUC</dt><dd>Ranking quality. 0.50 is a coin flip; higher means the model usually gave the eventual winner the higher probability.</dd></div>
+        <div><dt>Elo</dt><dd>A rolling team-strength rating that rises after wins and falls after losses, more against strong opponents.</dd></div>
+        <div><dt>Training / validation / test</dt><dd>Training seasons fitted the model, validation chose its settings, and the held-out test season scored it once at the end.</dd></div>
+        <div><dt>SHAP contribution</dt><dd>How much one factor pushed this game's prediction towards a home win (red, positive) or a home loss (blue, negative).</dd></div>
+        <div><dt>Back-to-back</dt><dd>Playing on consecutive days, so zero rest days before this game.</dd></div>
+        <div><dt>Availability</dt><dd>Players listed unavailable, weighted by the minutes they usually play.</dd></div>
+      </dl>
+    </details>
+
+    <details>
+      <summary>Glossary: variables</summary>
+      <p>Every factor that can appear in a game's arrows, in plain terms.</p>
+      <dl class="glossary" id="glossaryList"></dl>
     </details>
   </section>
 
@@ -384,6 +413,15 @@ const teamText=(t)=>(t+" "+(TEAM_NAMES[t]||"")).toLowerCase();
 const FEATURE_NAMES={"elo_diff": "Elo difference", "elo_home": "Home Elo", "win_pct_before": "Win % before", "opp_win_pct_before": "Opponent win % before", "streak_before": "Streak before", "opp_streak_before": "Opponent streak before", "out_mpg_diff": "Minutes out, difference", "key_out_diff": "Key players out, difference", "home_out_mpg": "Home minutes out", "away_out_mpg": "Away minutes out", "Rest": "Rest (days)", "rest_advantage_days": "Rest advantage (days)", "hours_since_prev_tipoff": "Hours since previous tip-off", "Distance_km": "Travel into game (km)", "travel_advantage_km": "Travel advantage (km)", "Shift (hrs)": "Time-zone shift (hrs)", "tz_advantage_hours": "Time-zone advantage (hrs)", "games_in_prev_7d_incl": "Games, previous 7d", "games_in_prev_14d_incl": "Games, previous 14d", "back_to_backs_in_prev_14d": "Back-to-backs, previous 14d", "is_back_to_back": "Back-to-back", "is_three_in_four": "3-in-4", "is_four_in_six": "4-in-6", "cumulative_travel_km_7d": "Travel, previous 7d (km)", "cumulative_travel_km_14d": "Travel, previous 14d (km)", "venue_elevation_m": "Venue elevation (m)", "elevation_change_m": "Elevation change (m)", "is_high_altitude_venue": "High-altitude venue", "rest_deficit_x_travel": "Rest deficit x travel", "eastward_shift": "Eastward shift (hrs)", "westward_shift": "Westward shift (hrs)", "altitude_x_rest_deficit": "Altitude x rest deficit", "density_x_travel": "Density x travel", "b2b_x_travel": "Back-to-back x travel", "rest_days_home": "Home rest (days)", "rest_days_away": "Away rest (days)", "back_to_back_home": "Home back-to-back", "back_to_back_away": "Away back-to-back", "travel_1000km_home": "Home travel into game (1,000 km)", "travel_1000km_away": "Away travel into game (1,000 km)", "travel_advantage_1000km": "Travel advantage (1,000 km)", "tz_change_home": "Home time-zone change (hrs)", "tz_change_away": "Away time-zone change (hrs)", "games_prev7_diff": "Games previous 7 days, difference", "games_prev14_diff": "Games previous 14 days, difference", "b2b_prev14_diff": "Back-to-backs previous 14 days, difference", "cum_travel_7d_diff_1000km": "Travel previous 7 days, difference (1,000 km)", "cum_travel_14d_diff_1000km": "Travel previous 14 days, difference (1,000 km)", "three_in_four_home": "Home 3-in-4", "three_in_four_away": "Away 3-in-4", "four_in_six_home": "Home 4-in-6", "four_in_six_away": "Away 4-in-6", "venue_elevation_1000m": "Venue elevation (1,000 m)", "elevation_change_home_1000m": "Home elevation change (1,000 m)", "elevation_change_away_1000m": "Away elevation change (1,000 m)", "high_altitude_venue": "High-altitude venue", "neutral_site": "Neutral site", "win_pct_before_home": "Home win % before", "win_pct_before_away": "Away win % before", "win_pct_diff": "Win % difference", "streak_home": "Home streak", "streak_away": "Away streak", "streak_diff": "Streak difference", "last10_win_pct_diff": "Last-10 win % difference", "margin_per_game_diff": "Scoring margin difference", "elo_away": "Away Elo", "elo_diff_home_adj": "Elo difference (incl. home advantage)", "out_mpg_home": "Home minutes unavailable", "out_mpg_away": "Away minutes unavailable", "injury_advantage_mpg": "Availability advantage (minutes)", "out_count_diff": "Players out, difference", "elo_diff_x_rest_adv": "Elo difference x rest advantage", "win_pct_diff_x_rest_adv": "Win % difference x rest advantage", "elo_diff_x_injury_adv": "Elo difference x availability advantage", "rest_adv_x_travel_adv": "Rest advantage x travel advantage", "win_pct_diff_x_streak_diff": "Win % difference x streak difference"};
 const displayName=(code)=>FEATURE_NAMES[code]||String(code).replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
 const FEATURE_MEANINGS={"elo_diff": "Home Elo plus home advantage, minus away Elo, before tip-off.", "elo_home": "Home team's Elo rating before tip-off.", "win_pct_before": "Home team's win percentage this season, before this game.", "opp_win_pct_before": "Away team's win percentage this season, before this game.", "streak_before": "Home team's streak: positive is wins in a row, negative losses.", "opp_streak_before": "Away team's streak, same sign rule.", "out_mpg_diff": "Away minutes unavailable minus home; positive favours the home team.", "key_out_diff": "Largest single absence, away minus home, minutes-weighted.", "home_out_mpg": "Usual minutes of home players listed unavailable, weighted by status.", "away_out_mpg": "Same, for the away team.", "Rest": "Home team's calendar days off before this game; 0 is a back-to-back.", "rest_advantage_days": "Home rest days minus away rest days.", "hours_since_prev_tipoff": "Hours since the home team's previous tip-off.", "Distance_km": "Home team's travel from its previous venue to this one.", "travel_advantage_km": "Away travel into the game minus home travel; positive means the away team travelled further.", "Shift (hrs)": "Home team's signed time-zone shift since its previous game; positive is eastward.", "tz_advantage_hours": "Time-zone shift advantage relative to the opponent, in hours.", "games_in_prev_7d_incl": "Home games in the previous 7 days, this game included.", "games_in_prev_14d_incl": "Home games in the previous 14 days, this game included.", "back_to_backs_in_prev_14d": "Home back-to-backs in the previous 14 days.", "is_back_to_back": "1 if the home team played yesterday.", "is_three_in_four": "1 if this is the home team's third game in four days.", "is_four_in_six": "1 if this is the home team's fourth game in six days.", "cumulative_travel_km_7d": "Home travel over the previous 7 days.", "cumulative_travel_km_14d": "Home travel over the previous 14 days.", "venue_elevation_m": "Elevation of the arena.", "elevation_change_m": "Change in elevation from the home team's previous venue.", "is_high_altitude_venue": "1 if the venue is at high altitude (Denver, Utah).", "rest_deficit_x_travel": "Rest disadvantage (only when negative) multiplied by travel into the game.", "eastward_shift": "Eastward part of the home time-zone shift, else 0.", "westward_shift": "Westward part of the home time-zone shift, else 0.", "altitude_x_rest_deficit": "Venue elevation multiplied by rest disadvantage.", "density_x_travel": "Games in the previous 7 days multiplied by travel in that week.", "b2b_x_travel": "Travel into the game, counted only on a back-to-back.", "rest_days_home": "Home team's calendar days off before this game.", "rest_days_away": "Away team's calendar days off before this game.", "back_to_back_home": "1 if the home team played yesterday.", "back_to_back_away": "1 if the away team played yesterday.", "travel_1000km_home": "Home travel into the game, in thousands of km.", "travel_1000km_away": "Away travel into the game, in thousands of km.", "travel_advantage_1000km": "Away travel minus home travel, in thousands of km.", "tz_change_home": "Home signed time-zone change since its previous game; positive is eastward.", "tz_change_away": "Away signed time-zone change since its previous game.", "games_prev7_diff": "Games in the previous 7 days, home minus away.", "games_prev14_diff": "Games in the previous 14 days, home minus away.", "b2b_prev14_diff": "Back-to-backs in the previous 14 days, home minus away.", "cum_travel_7d_diff_1000km": "Travel in the previous 7 days, home minus away, in thousands of km.", "cum_travel_14d_diff_1000km": "Travel in the previous 14 days, home minus away, in thousands of km.", "three_in_four_home": "1 if this is the home team's third game in four days.", "three_in_four_away": "1 if this is the away team's third game in four days.", "four_in_six_home": "1 if this is the home team's fourth game in six days.", "four_in_six_away": "1 if this is the away team's fourth game in six days.", "venue_elevation_1000m": "Arena elevation, in thousands of metres.", "elevation_change_home_1000m": "Home elevation change from its previous venue, in thousands of metres.", "elevation_change_away_1000m": "Away elevation change from its previous venue, in thousands of metres.", "high_altitude_venue": "1 if the venue is at high altitude (Denver, Utah).", "neutral_site": "1 if the game is at a neutral venue.", "win_pct_before_home": "Home win percentage this season, before this game.", "win_pct_before_away": "Away win percentage this season, before this game.", "win_pct_diff": "Win percentage, home minus away.", "streak_home": "Home streak: positive is wins in a row, negative losses.", "streak_away": "Away streak, same sign rule.", "streak_diff": "Streak, home minus away.", "last10_win_pct_diff": "Win percentage over the last 10 games, home minus away.", "margin_per_game_diff": "Average scoring margin per game this season, home minus away.", "elo_away": "Away team's Elo rating before tip-off.", "elo_diff_home_adj": "Home Elo plus home advantage, minus away Elo.", "out_mpg_home": "Usual minutes of home players listed out.", "out_mpg_away": "Usual minutes of away players listed out.", "injury_advantage_mpg": "Away minutes unavailable minus home; positive favours the home team.", "out_count_diff": "Players listed out, away minus home.", "elo_diff_x_rest_adv": "Elo difference multiplied by rest advantage.", "win_pct_diff_x_rest_adv": "Win % difference multiplied by rest advantage.", "elo_diff_x_injury_adv": "Elo difference multiplied by availability advantage.", "rest_adv_x_travel_adv": "Rest advantage multiplied by travel advantage.", "win_pct_diff_x_streak_diff": "Win % difference multiplied by streak difference."};
+/* About panel: hidden by default so it takes no screen space until asked for. */
+$("aboutBtn").addEventListener("click", () => {
+  const panel = $("aboutPanel"), open = panel.hidden;
+  panel.hidden = !open;
+  $("aboutBtn").setAttribute("aria-expanded", String(open));
+  $("aboutBtn").textContent = open ? "Hide model notes & glossary" : "About the model & glossary";
+});
+$("glossaryList").innerHTML = Object.keys(FEATURE_NAMES).sort((a,b)=>displayName(a).localeCompare(displayName(b)))
+  .map((code) => `<div><dt>${esc(displayName(code))}</dt><dd>${esc(FEATURE_MEANINGS[code] || "")}</dd></div>`).join("");
 const num = (x, d = 3) => (x == null || isNaN(Number(x))) ? "—" : Number(x).toFixed(d);
 
 /* ---- normalise the schema (tolerant of a few encodings) ---- */
@@ -486,6 +524,16 @@ async function load() {
     }
     if (!Array.isArray(games)) throw new Error("predictions.json has no games list");
     state.games = games.map(normGame);
+    /* Future games: show only each team's next game, not the whole fixture list.
+       A game stays if it is the earliest upcoming game for either team in it. */
+    const nextByTeam = {};
+    for (const g of state.games) {
+      if (g.outcome !== "upcoming") continue;
+      for (const t of [g.home, g.away])
+        if (!nextByTeam[t] || g.date < nextByTeam[t]) nextByTeam[t] = g.date;
+    }
+    state.games = state.games.filter((g) => g.outcome !== "upcoming" ||
+      g.date === nextByTeam[g.home] || g.date === nextByTeam[g.away]);
     renderMeta(Array.isArray(data) ? {} : (data.meta || {}));
     buildFilterOptions();
     $("loader").hidden = true; $("app").hidden = false;
