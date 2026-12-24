@@ -96,48 +96,68 @@ json.dump({"date": str(g.Date.date()), "home": g.Team,
            "away": g.Opponent, "pred_home": pred,
            "actual": str(g.result)}, open("shap_force_game.json", "w"))
 
-plt.rcParams.update({
-    "figure.facecolor": CREAM, "axes.facecolor": CREAM,
-    "savefig.facecolor": CREAM, "text.color": INK,
-    "axes.edgecolor": "#ddd3c0", "font.family": "DejaVu Sans",
-    "font.size": 10})
-fig, ax = plt.subplots(figsize=(8.6, 4.0), dpi=200)
-# Waterfall from base: biggest pushes first, red toward home win,
-# blue toward away win. Labels staggered to avoid collisions.
-start = base
-for k, j in enumerate(order):
-    c = contribs[j]
-    ax.barh(0, c, left=start, height=0.42,
-            color=BRICK if c > 0 else BLUE, edgecolor=CREAM)
-    if k < 5:
-        v = vals.iloc[j]
-        vtxt = f"{v:,.0f}" if abs(v) >= 10 else f"{v:.2g}"
-        y = 0.36 + 0.22 * (k % 2)
-        mid = start + c / 2
-        ax.text(mid, y, f"{NAMES.get(full[j], full[j])}\n{vtxt}",
-                ha="center", va="bottom", fontsize=8)
-        ax.plot([mid, mid], [0.21, y - 0.03], color=MUTED, lw=0.8)
-    start += c
-ax.axvline(base, color=MUTED, lw=1, ls="--")
-ax.axvline(start, color=INK, lw=1.6)
-ax.text(base, -0.42, f"base {1/(1+np.exp(-base)):.0%}",
-        ha="center", va="top", fontsize=9, color=MUTED)
-ax.text(start, -0.42, f"prediction {pred:.0%} home",
-        ha="center", va="top", fontsize=9.5, fontweight="bold")
-ax.set_ylim(-0.75, 1.25)
-ax.set_yticks([])
-ax.set_xlabel("Log-odds toward a home win (top 10 features)")
-for side in ("top", "right", "left"):
-    ax.spines[side].set_visible(False)
-ax.grid(True, axis="x", color="#ddd3c0", linewidth=0.7)
+# Original-style force plot: vertical feature list, red arrows
+# right (winning), blue arrows left (losing), sorted by SHAP.
+RED, BLUE2, TEAL = "#d92323", "#0b84d8", "#008080"
+order_all = np.argsort(-contribs)
+fig, ax = plt.subplots(figsize=(9.2, 10.5), dpi=200)
+fig.patch.set_facecolor("white"); ax.set_facecolor("white")
+labels=[]
+for row, j in enumerate(order_all):
+    c = contribs[j]; y = len(order_all) - 1 - row
+    v = vals.iloc[j]
+    vtxt = f"{v:,.0f}" if abs(v) >= 10 else f"{v:.2g}"
+    labels.append(f"{full[j]}={vtxt}")
+    if abs(c) < 1e-9:
+        continue
+    col = RED if c > 0 else BLUE2
+    head = min(0.018, abs(c)) * (1 if c > 0 else -1)
+    ax.barh(y, c - head, height=0.62, color=col)
+    ax.plot([c - head, c, c - head], [y - 0.31, y, y + 0.31],
+            color=col, lw=0)
+    from matplotlib.patches import Polygon
+    ax.add_patch(Polygon([[c - head, y - 0.31], [c, y],
+                          [c - head, y + 0.31]], closed=True, color=col))
+ax.set_ylim(-0.7, len(order_all) - 0.3)
+lim = max(abs(contribs)) * 1.25
+ax.set_xlim(-lim, lim)
+ax.set_yticks(range(len(order_all)))
+ax.set_yticklabels(list(reversed(labels)), fontsize=8.5)
+ax.axvline(0, color="#999999", lw=0.8)
+ax.set_xlabel("SHAP Contribution", fontsize=11, labelpad=28)
+ax.grid(True, color="#dddddd", linewidth=0.6)
 ax.set_axisbelow(True)
-ax.set_title("SHAP force plot, one game", loc="left", fontsize=14,
-             fontweight="bold", family="DejaVu Serif", pad=34)
-ax.text(0, 1.08,
-        f"{g.Opponent} at {g.Team}, {g.Date.date()}. "
-        f"Model said {pred:.0%} home; result {g.result}.\n"
-        "Red pushes toward home, blue toward away.",
-        transform=ax.transAxes, fontsize=9.5, color=MUTED, va="top")
-fig.tight_layout()
+for s in ax.spines.values():
+    s.set_color("#666666")
+home_win = pred >= 0.5
+actual_win = str(g.result).startswith("W")
+fig.text(0.13, 0.965, f"{g.Team} vs {g.Opponent}", fontsize=16,
+         fontweight="bold", va="top")
+fig.text(0.13, 0.94, f"Location: Home | Date: {g.Date:%-m/%-d/%Y}",
+         fontsize=13, fontweight="bold", va="top")
+fig.text(0.13, 0.918,
+         f"Predicted = {g.Team} to {'WIN' if home_win else 'LOSE'}\n"
+         f"Outcome = {'WIN' if actual_win else 'LOSS'}",
+         fontsize=11, fontweight="bold", color="#8b0000", va="top")
+# grey losing/winning band under axis
+from matplotlib.patches import Rectangle
+band = Rectangle((0, -0.055), 1, 0.035, transform=ax.transAxes,
+                 facecolor="#cccccc", edgecolor="none", clip_on=False,
+                 zorder=5)
+ax.add_patch(band)
+ax.annotate("", xy=(0.02, -0.037), xytext=(0.10, -0.037), zorder=6,
+            xycoords=ax.transAxes,
+            arrowprops=dict(arrowstyle="->", color=BLUE2, lw=1.6))
+ax.text(0.46, -0.037, "losing", transform=ax.transAxes, color=BLUE2,
+        fontsize=12, ha="right", va="center", zorder=6)
+ax.text(0.54, -0.037, "winning", transform=ax.transAxes, color="#c2185b",
+        fontsize=12, ha="left", va="center", zorder=6)
+ax.annotate("", xy=(0.98, -0.037), xytext=(0.90, -0.037), zorder=6,
+            xycoords=ax.transAxes,
+            arrowprops=dict(arrowstyle="->", color="#c2185b", lw=1.6))
+fig.text(0.97, 0.015, f"Probability: W: {pred:.2f} | L: {1-pred:.2f}",
+         fontsize=13, color=TEAL, ha="right")
+fig.subplots_adjust(left=0.30, right=0.97, top=0.885, bottom=0.09)
 fig.savefig("shap_force.svg")
-print("wrote shap_force.svg")
+fig.savefig("shap_force.png")
+print("wrote shap_force.svg/png")
