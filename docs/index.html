@@ -161,6 +161,7 @@
       team wins. This page lists those probabilities game by game. Open a game to see the
       result, if it has been played, and the factors that pushed the prediction one way
       or the other.</p>
+    <p class="lede">Trained on 2018-19 to 2024-25. 2025-26 is held out and was never used in training; that is the season the metrics below come from. Earlier seasons are shown too, labelled as training or validation, so their predictions are in-sample.</p>
     <div class="sample-banner" id="sampleBanner" role="note">
       <strong>Sample data.</strong> The games below are a small example file so the page can be
       tested. Real predictions will replace it.
@@ -222,8 +223,13 @@
         once, at the end, to score the finished model. That is the season the metrics at
         the top of this page come from, so they are not flattered by the model having
         seen those games in training.</p>
-      <p>Games that have been played show the result and whether the pick was right.
-        Games not yet played are labelled Upcoming and use the same fitted model, with
+      <p>Every game listed here, from 2018-19 onwards, is labelled with its split:
+        training, validation, test, current or upcoming. Training and validation
+        predictions are in-sample, because the model was fitted or tuned on those
+        seasons, so they will look better than the model deserves. The test season is
+        the honest score. Games that have been played show the result and whether the
+        pick was right. Games not yet played are labelled Upcoming and use the same
+        fitted model, with
         no refitting on the test season. For upcoming games, each team's form and Elo
         are frozen at its last played game, and injury availability is set to a typical
         value for both teams, because the injury status is not known yet. Treat those
@@ -239,8 +245,9 @@
         team were won by the home team 82% of the time, and games put at about 21% were
         won 20% of the time.</p>
       <p>Open a game and the arrows show what moved that prediction. Red arrows push
-        towards a home win, blue arrows push towards a home loss. They are sorted by the
-        size of their contribution, biggest first, and each label shows the feature and
+        towards a home win, blue arrows push towards a home loss. They are sorted by contribution, from the strongest push towards a home win at
+        the top to the strongest push towards a home loss at the bottom, and each label
+        shows the feature and
         its value in this game, as feature = value. A longer arrow mattered more to the
         model. That shows what the model leaned on; it is not proof that the factor
         caused the result.</p>
@@ -394,7 +401,7 @@ function normScore(g) {
 }
 function normGame(g, i) {
   const p = Number(g.pred_home ?? g.p_home ?? g.prob_home);
-  const result = normResult(g);
+  const result = g.actual ? (g.actual.home_win ? "home" : "away") : normResult(g);
   const pick = isNaN(p) ? null : (p >= 0.5 ? "home" : "away");
   return {
     id: i,
@@ -405,7 +412,8 @@ function normGame(g, i) {
     pred_home: isNaN(p) ? null : Math.min(1, Math.max(0, p)),
     result, pick,
     outcome: result == null ? "upcoming" : (pick === result ? "correct" : "wrong"),
-    score: normScore(g),
+    score: g.actual ? `${g.home} ${g.actual.home_score}–${g.actual.away_score} ${g.away}` : normScore(g),
+    split: String(g.split ?? ""),
     shap: Array.isArray(g.shap) ? g.shap
       .map((d) => ({ f: String(d.f ?? d.feature ?? ""), v: d.v ?? d.value ?? "", s: Number(d.s ?? d.shap ?? d.contribution) }))
       .filter((d) => d.f && !isNaN(d.s)) : []
@@ -453,7 +461,21 @@ async function load() {
     }
     note.textContent = "Reading games and building the list…";
     const data = JSON.parse(text);
-    const games = Array.isArray(data) ? data : (data.games || []);
+    let games = Array.isArray(data) ? data : (data.games || []);
+    const files = data && data.meta && data.meta.files;
+    if (Array.isArray(files) && files.length) {
+      const baseUrl = res.url.slice(0, res.url.lastIndexOf("/") + 1);
+      let done = 0;
+      const parts = await Promise.all(files.map(async (f) => {
+        const r = await fetch(baseUrl + f, { cache: "no-cache" });
+        if (!r.ok) throw new Error(f + " returned " + r.status);
+        const d = await r.json(); done++;
+        note.textContent = `Loading seasons… ${done} of ${files.length}`;
+        fill.style.width = Math.round(done / files.length * 100) + "%";
+        return d.games || [];
+      }));
+      games = parts.flat();
+    }
     if (!Array.isArray(games)) throw new Error("predictions.json has no games list");
     state.games = games.map(normGame);
     renderMeta(Array.isArray(data) ? {} : (data.meta || {}));
@@ -480,13 +502,14 @@ function renderMeta(meta) {
   set("auc", num(m.auc));
   const acc = m.accuracy;
   set("accuracy", acc == null ? "—" : pct(Number(acc) > 1 ? Number(acc) / 100 : Number(acc)));
-  const n = m.n ?? m.n_evaluated ?? m.games_evaluated;
+  const n = m.n ?? m.test_n ?? m.n_evaluated ?? m.games_evaluated;
   set("n", n == null ? "—" : Number(n).toLocaleString());
-  if (meta.evaluation || meta.scope) $("metricsScope").textContent = meta.evaluation || meta.scope;
+  $("metricsScope").textContent = "held-out " + (meta.test_season || "2025-26");
 
   const bits = [];
   if (meta.model) bits.push(esc(meta.model));
-  if (meta.season || meta.test_season) bits.push("evaluated on " + esc(meta.test_season || meta.season));
+  if (meta.train_seasons) bits.push("trained on " + esc(meta.train_seasons));
+  if (meta.season || meta.test_season) bits.push("held-out test " + esc(meta.test_season || meta.season));
   if (meta.generated || meta.updated) bits.push("updated " + esc(String(meta.generated || meta.updated).slice(0, 10)));
   const sched = meta.schedule_only || m.schedule_only;
   if (sched && (sched.log_loss != null || sched.auc != null)) {
@@ -502,7 +525,7 @@ function buildFilterOptions() {
   const seasons = [...new Set(state.games.map((g) => g.season).filter(Boolean))].sort().reverse();
   const teams = [...new Set(state.games.flatMap((g) => [g.home, g.away]))].sort();
   $("season").innerHTML = '<option value="">All seasons</option>' +
-    seasons.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    seasons.map((s) => `<option value="${esc(s)}">${esc(s)}${s==="2025-26"?" (held-out test)":s==="2024-25"?" (validation)":s==="2026-27"?" (current)":" (training)"}</option>`).join("");
   $("team").innerHTML = '<option value="">All teams</option>' +
     teams.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
   const dates = state.games.map((g) => g.date).filter(Boolean).sort();
@@ -563,7 +586,7 @@ function renderList() {
   $("rows").innerHTML = slice.map((g) => `
     <tr tabindex="0" data-id="${g.id}" class="${state.selected === g.id ? "selected" : ""}"
         aria-label="${esc(g.away)} at ${esc(g.home)}, ${esc(fmtDate(g.date))}">
-      <td data-label="Date">${esc(fmtDate(g.date))}<div class="sub">${esc(g.season)}</div></td>
+      <td data-label="Date">${esc(fmtDate(g.date))}<div class="sub">${esc(g.season)}${g.split ? " · " + esc(g.split) : ""}</div></td>
       <td class="matchup-cell"><span class="matchup">${esc(g.away)} <span class="at">at</span> ${esc(g.home)}</span></td>
       <td data-label="Home win probability" class="prob-cell">
         <span class="prob-num">${pct(g.pred_home)}</span> <span class="sub">${esc(g.home)}</span>
@@ -576,7 +599,7 @@ function renderList() {
 
 /* ---- detail panel ---- */
 function forcePlot(g, shap) {
-  const W=920, rowH=30, top=92, plotL=330, plotR=880, cx=(plotL+plotR)/2;
+  const W=920, rowH=34, top=92, plotL=360, plotR=880, cx=(plotL+plotR)/2;
   const max=Math.max(...shap.map(d=>Math.abs(d.s)),0.0001);
   const scale=(plotR-plotL)/2/max, H=top+shap.length*rowH+118;
   const pred=g.pred_home==null?null:(g.pred_home>=0.5?"WIN":"LOSE");
@@ -585,7 +608,7 @@ function forcePlot(g, shap) {
   const rows=shap.map((d,i)=>{
     const y=top+i*rowH, w=Math.max(3,Math.abs(d.s)*scale), win=d.s>=0;
     const x=win?cx:cx-w, tip=win?cx+w+9:cx-w-9, col=win?"#d92323":"#0b84d8";
-    return `<text x="${plotL-14}" y="${y+15}" text-anchor="end" font-size="15" fill="#222">${esc(d.f)} = ${esc(d.v)}</text><polygon points="${x},${y+3} ${win?cx+w:cx-w},${y+3} ${tip},${y+11} ${win?cx+w:cx-w},${y+19} ${x},${y+19}" fill="${col}"><title>${esc(d.f)}: ${d.s>0?"+":""}${d.s.toFixed(3)}</title></polygon>`;
+    return `<text x="${plotL-14}" y="${y+15}" text-anchor="end" font-size="14" fill="#222">${esc(d.f)} = ${esc(d.v)}</text><polygon points="${x},${y+3} ${win?cx+w:cx-w},${y+3} ${tip},${y+11} ${win?cx+w:cx-w},${y+19} ${x},${y+19}" fill="${col}"><title>${esc(d.f)}: ${d.s>0?"+":""}${d.s.toFixed(3)}</title></polygon>`;
   }).join("");
   const axisY=top+shap.length*rowH+8;
   return `<div class="force" role="img" aria-label="SHAP force plot for ${esc(g.away)} at ${esc(g.home)}"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"><rect width="${W}" height="${H}" fill="#fff"/><text x="${W/2}" y="30" text-anchor="middle" font-size="21" font-weight="700" fill="#111">${esc(g.home)} vs ${esc(g.away)}   Location: Home   Date: ${esc(g.date)}</text><text x="${W/2}" y="58" text-anchor="middle" font-size="17" fill="#8b0000">Predicted: ${pred||"—"}    Outcome: ${outcome}</text><line x1="${cx}" y1="${top-8}" x2="${cx}" y2="${axisY}" stroke="#bbb"/>${rows}${ticks.map(t=>`<text x="${cx+t*scale}" y="${axisY+20}" text-anchor="middle" font-size="13" fill="#444">${t.toFixed(2)}</text>`).join("")}<rect x="${plotL}" y="${axisY+30}" width="${cx-plotL}" height="24" fill="#cccccc"/><rect x="${cx}" y="${axisY+30}" width="${plotR-cx}" height="24" fill="#e3e3e3"/><text x="${(plotL+cx)/2}" y="${axisY+47}" text-anchor="middle" font-size="14" fill="#333">← losing</text><text x="${(cx+plotR)/2}" y="${axisY+47}" text-anchor="middle" font-size="14" fill="#333">winning →</text><text x="${cx}" y="${axisY+78}" text-anchor="middle" font-size="15" fill="#222">SHAP Contribution</text><text x="${W/2}" y="${axisY+104}" text-anchor="middle" font-size="16" font-weight="700" fill="#008080">Probability W: ${g.pred_home==null?"—":g.pred_home.toFixed(2)} | L: ${g.pred_home==null?"—":(1-g.pred_home).toFixed(2)}</text></svg></div>`;
@@ -594,7 +617,7 @@ function forcePlot(g, shap) {
 function showDetail(g) {
   state.selected = g.id;
   const p = g.pred_home;
-  const shap = [...g.shap].sort((a, b) => Math.abs(b.s) - Math.abs(a.s)).slice(0, 14);
+  const shap = [...g.shap].sort((a, b) => b.s - a.s).slice(0, 14);
   const max = Math.max(...shap.map((d) => Math.abs(d.s)), 0.0001);
   const resultLine = g.outcome === "upcoming"
     ? "Not played yet — this is the pre-game probability."
@@ -604,7 +627,7 @@ function showDetail(g) {
     <div class="detail-head">
       <div>
         <h2>${esc(g.away)} at ${esc(g.home)}</h2>
-        <div class="sub">${esc(fmtDate(g.date))}${g.season ? " · " + esc(g.season) : ""}</div>
+        <div class="sub">${esc(fmtDate(g.date))}${g.season ? " · " + esc(g.season) : ""}${g.split ? " · " + esc(g.split) : ""}</div>
       </div>
       <button class="close" id="closeDetail" type="button">Close</button>
     </div>
@@ -617,7 +640,7 @@ function showDetail(g) {
     <h3>What moved this prediction</h3>
     ${shap.length ? `
       <p class="shap-note">Red arrows push towards a ${esc(g.home)} win, blue towards a loss.
-        They are sorted by size of contribution, biggest first, and each label shows the
+        They are sorted by contribution, strongest push towards a win first, and each label shows the
         feature and its value in this game. Longer arrows mattered more to the model.
         That is what the model leaned on, not proof the factor caused the result.</p>
       ${forcePlot(g, shap)}`
