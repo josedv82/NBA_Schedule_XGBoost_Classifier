@@ -324,3 +324,5 @@ superseded; do not use their numbers.
   — the one app: schedule density, Team, Next stretch (the old Road
   Trip Report) and this model's win chance. The old Road Trip Report
   and prediction sites forward into it.
+
+Jose Fernandez on X: [@the_hidden_game](https://x.com/the_hidden_game).
