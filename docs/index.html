@@ -247,8 +247,8 @@
       <p>Open a game and the arrows show what moved that prediction. Red arrows push
         towards a home win, blue arrows push towards a home loss. They are sorted by contribution, from the strongest push towards a home win at
         the top to the strongest push towards a home loss at the bottom, and each label
-        shows the feature and
-        its value in this game, as feature = value. A longer arrow mattered more to the
+        shows the factor and
+        its value in this game, as name = value. A longer arrow mattered more to the
         model. That shows what the model leaned on; it is not proof that the factor
         caused the result.</p>
     </details>
@@ -376,6 +376,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
 const pct = (p) => (p == null || isNaN(p)) ? "—" : Math.round(p * 100) + "%";
 const TEAM_NAMES={ATL:"Atlanta Hawks",BOS:"Boston Celtics",BKN:"Brooklyn Nets",CHA:"Charlotte Hornets",CHI:"Chicago Bulls",CLE:"Cleveland Cavaliers",DAL:"Dallas Mavericks",DEN:"Denver Nuggets",DET:"Detroit Pistons",GSW:"Golden State Warriors",HOU:"Houston Rockets",IND:"Indiana Pacers",LAC:"LA Clippers Los Angeles Clippers",LAL:"Los Angeles Lakers",MEM:"Memphis Grizzlies",MIA:"Miami Heat",MIL:"Milwaukee Bucks",MIN:"Minnesota Timberwolves",NOP:"New Orleans Pelicans",NYK:"New York Knicks",OKC:"Oklahoma City Thunder",ORL:"Orlando Magic",PHI:"Philadelphia 76ers",PHX:"Phoenix Suns",POR:"Portland Trail Blazers",SAC:"Sacramento Kings",SAS:"San Antonio Spurs",TOR:"Toronto Raptors",UTA:"Utah Jazz",WAS:"Washington Wizards"};
 const teamText=(t)=>(t+" "+(TEAM_NAMES[t]||"")).toLowerCase();
+/* Plain display names for feature codes; keep in step with feature_names.py.
+   Data keeps the code names; only labels shown to readers change. */
+const FEATURE_NAMES={"elo_diff": "Elo difference", "elo_home": "Home Elo", "win_pct_before": "Win % before", "opp_win_pct_before": "Opponent win % before", "streak_before": "Streak before", "opp_streak_before": "Opponent streak before", "out_mpg_diff": "Minutes out, difference", "key_out_diff": "Key players out, difference", "home_out_mpg": "Home minutes out", "away_out_mpg": "Away minutes out", "Rest": "Rest (days)", "rest_advantage_days": "Rest advantage (days)", "hours_since_prev_tipoff": "Hours since previous tip-off", "Distance_km": "Travel into game (km)", "travel_advantage_km": "Travel advantage (km)", "Shift (hrs)": "Time-zone shift (hrs)", "tz_advantage_hours": "Time-zone advantage (hrs)", "games_in_prev_7d_incl": "Games, previous 7d", "games_in_prev_14d_incl": "Games, previous 14d", "back_to_backs_in_prev_14d": "Back-to-backs, previous 14d", "is_back_to_back": "Back-to-back", "is_three_in_four": "3-in-4", "is_four_in_six": "4-in-6", "cumulative_travel_km_7d": "Travel, previous 7d (km)", "cumulative_travel_km_14d": "Travel, previous 14d (km)", "venue_elevation_m": "Venue elevation (m)", "elevation_change_m": "Elevation change (m)", "is_high_altitude_venue": "High-altitude venue", "rest_deficit_x_travel": "Rest deficit x travel", "eastward_shift": "Eastward shift (hrs)", "westward_shift": "Westward shift (hrs)", "altitude_x_rest_deficit": "Altitude x rest deficit", "density_x_travel": "Density x travel", "b2b_x_travel": "Back-to-back x travel", "rest_days_home": "Home rest (days)", "rest_days_away": "Away rest (days)", "back_to_back_home": "Home back-to-back", "back_to_back_away": "Away back-to-back", "travel_1000km_home": "Home travel into game (1,000 km)", "travel_1000km_away": "Away travel into game (1,000 km)", "travel_advantage_1000km": "Travel advantage (1,000 km)", "tz_change_home": "Home time-zone change (hrs)", "tz_change_away": "Away time-zone change (hrs)", "games_prev7_diff": "Games previous 7 days, difference", "games_prev14_diff": "Games previous 14 days, difference", "b2b_prev14_diff": "Back-to-backs previous 14 days, difference", "cum_travel_7d_diff_1000km": "Travel previous 7 days, difference (1,000 km)", "cum_travel_14d_diff_1000km": "Travel previous 14 days, difference (1,000 km)", "three_in_four_home": "Home 3-in-4", "three_in_four_away": "Away 3-in-4", "four_in_six_home": "Home 4-in-6", "four_in_six_away": "Away 4-in-6", "venue_elevation_1000m": "Venue elevation (1,000 m)", "elevation_change_home_1000m": "Home elevation change (1,000 m)", "elevation_change_away_1000m": "Away elevation change (1,000 m)", "high_altitude_venue": "High-altitude venue", "neutral_site": "Neutral site", "win_pct_before_home": "Home win % before", "win_pct_before_away": "Away win % before", "win_pct_diff": "Win % difference", "streak_home": "Home streak", "streak_away": "Away streak", "streak_diff": "Streak difference", "last10_win_pct_diff": "Last-10 win % difference", "margin_per_game_diff": "Scoring margin difference", "elo_away": "Away Elo", "elo_diff_home_adj": "Elo difference (incl. home advantage)", "out_mpg_home": "Home minutes unavailable", "out_mpg_away": "Away minutes unavailable", "injury_advantage_mpg": "Availability advantage (minutes)", "out_count_diff": "Players out, difference", "elo_diff_x_rest_adv": "Elo difference x rest advantage", "win_pct_diff_x_rest_adv": "Win % difference x rest advantage", "elo_diff_x_injury_adv": "Elo difference x availability advantage", "rest_adv_x_travel_adv": "Rest advantage x travel advantage", "win_pct_diff_x_streak_diff": "Win % difference x streak difference"};
+const displayName=(code)=>FEATURE_NAMES[code]||String(code).replace(/_/g," ").replace(/^./,c=>c.toUpperCase());
 const num = (x, d = 3) => (x == null || isNaN(Number(x))) ? "—" : Number(x).toFixed(d);
 
 /* ---- normalise the schema (tolerant of a few encodings) ---- */
@@ -599,7 +603,7 @@ function renderList() {
 
 /* ---- detail panel ---- */
 function forcePlot(g, shap) {
-  const W=920, rowH=34, top=92, plotL=360, plotR=880, cx=(plotL+plotR)/2;
+  const W=920, rowH=34, top=92, plotL=415, plotR=880, cx=(plotL+plotR)/2;
   const max=Math.max(...shap.map(d=>Math.abs(d.s)),0.0001);
   const scale=(plotR-plotL)/2/max, H=top+shap.length*rowH+118;
   const pred=g.pred_home==null?null:(g.pred_home>=0.5?"WIN":"LOSE");
@@ -608,7 +612,7 @@ function forcePlot(g, shap) {
   const rows=shap.map((d,i)=>{
     const y=top+i*rowH, w=Math.max(3,Math.abs(d.s)*scale), win=d.s>=0;
     const x=win?cx:cx-w, tip=win?cx+w+9:cx-w-9, col=win?"#d92323":"#0b84d8";
-    return `<text x="${plotL-14}" y="${y+15}" text-anchor="end" font-size="14" fill="#222">${esc(d.f)} = ${esc(d.v)}</text><polygon points="${x},${y+3} ${win?cx+w:cx-w},${y+3} ${tip},${y+11} ${win?cx+w:cx-w},${y+19} ${x},${y+19}" fill="${col}"><title>${esc(d.f)}: ${d.s>0?"+":""}${d.s.toFixed(3)}</title></polygon>`;
+    return `<text x="${plotL-14}" y="${y+15}" text-anchor="end" font-size="13" fill="#222">${esc(displayName(d.f))} = ${esc(d.v)}</text><polygon points="${x},${y+3} ${win?cx+w:cx-w},${y+3} ${tip},${y+11} ${win?cx+w:cx-w},${y+19} ${x},${y+19}" fill="${col}"><title>${esc(displayName(d.f))}: ${d.s>0?"+":""}${d.s.toFixed(3)}</title></polygon>`;
   }).join("");
   const axisY=top+shap.length*rowH+8;
   return `<div class="force" role="img" aria-label="SHAP force plot for ${esc(g.away)} at ${esc(g.home)}"><svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial,Helvetica,sans-serif"><rect width="${W}" height="${H}" fill="#fff"/><text x="${W/2}" y="30" text-anchor="middle" font-size="21" font-weight="700" fill="#111">${esc(g.home)} vs ${esc(g.away)}   Location: Home   Date: ${esc(g.date)}</text><text x="${W/2}" y="58" text-anchor="middle" font-size="17" fill="#8b0000">Predicted: ${pred||"—"}    Outcome: ${outcome}</text><line x1="${cx}" y1="${top-8}" x2="${cx}" y2="${axisY}" stroke="#bbb"/>${rows}${ticks.map(t=>`<text x="${cx+t*scale}" y="${axisY+20}" text-anchor="middle" font-size="13" fill="#444">${t.toFixed(2)}</text>`).join("")}<rect x="${plotL}" y="${axisY+30}" width="${cx-plotL}" height="24" fill="#cccccc"/><rect x="${cx}" y="${axisY+30}" width="${plotR-cx}" height="24" fill="#e3e3e3"/><text x="${(plotL+cx)/2}" y="${axisY+47}" text-anchor="middle" font-size="14" fill="#333">← losing</text><text x="${(cx+plotR)/2}" y="${axisY+47}" text-anchor="middle" font-size="14" fill="#333">winning →</text><text x="${cx}" y="${axisY+78}" text-anchor="middle" font-size="15" fill="#222">SHAP Contribution</text><text x="${W/2}" y="${axisY+104}" text-anchor="middle" font-size="16" font-weight="700" fill="#008080">Probability W: ${g.pred_home==null?"—":g.pred_home.toFixed(2)} | L: ${g.pred_home==null?"—":(1-g.pred_home).toFixed(2)}</text></svg></div>`;
@@ -617,7 +621,8 @@ function forcePlot(g, shap) {
 function showDetail(g) {
   state.selected = g.id;
   const p = g.pred_home;
-  const shap = [...g.shap].sort((a, b) => b.s - a.s).slice(0, 14);
+  const shap = [...g.shap].sort((a, b) => Math.abs(b.s) - Math.abs(a.s)).slice(0, 14)
+    .sort((a, b) => b.s - a.s);
   const max = Math.max(...shap.map((d) => Math.abs(d.s)), 0.0001);
   const resultLine = g.outcome === "upcoming"
     ? "Not played yet — this is the pre-game probability."
@@ -641,7 +646,7 @@ function showDetail(g) {
     ${shap.length ? `
       <p class="shap-note">Red arrows push towards a ${esc(g.home)} win, blue towards a loss.
         They are sorted by contribution, strongest push towards a win first, and each label shows the
-        feature and its value in this game. Longer arrows mattered more to the model.
+        factor and its value in this game. Longer arrows mattered more to the model.
         That is what the model leaned on, not proof the factor caused the result.</p>
       ${forcePlot(g, shap)}`
     : '<p class="shap-note">No factor breakdown is included for this game in the predictions file.</p>'}`;
