@@ -19,6 +19,7 @@ import pandas as pd
 import shap
 
 import train_model as tm
+from feature_names import display_name
 CREAM, INK, MUTED, BRICK, BLUE = "#faf5ea", "#26221c", "#6f675a", "#a63d2a", "#31597a"
 NAMES = {
     "elo_diff": "Elo difference", "elo_home": "Home Elo",
@@ -107,7 +108,7 @@ for row, j in enumerate(order_all):
     c = contribs[j]; y = len(order_all) - 1 - row
     v = vals.iloc[j]
     vtxt = f"{v:,.0f}" if abs(v) >= 10 else f"{v:.2g}"
-    labels.append(f"{full[j]}={vtxt}")
+    labels.append(f"{display_name(full[j])} = {vtxt}")
     if abs(c) < 1e-9:
         continue
     col = RED if c > 0 else BLUE2

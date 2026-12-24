@@ -20,39 +20,7 @@ import train_model as tm
 
 CREAM, INK, MUTED, BRICK, BLUE = "#faf5ea", "#26221c", "#6f675a", "#a63d2a", "#31597a"
 
-NAMES = {
-    "elo_diff": "Elo difference", "elo_home": "Home Elo",
-    "out_mpg_diff": "Minutes out, difference",
-    "opp_win_pct_before": "Opponent win % before",
-    "away_out_mpg": "Away minutes out",
-    "back_to_backs_in_prev_14d": "Back-to-backs, previous 14d",
-    "is_high_altitude_venue": "High-altitude venue",
-    "win_pct_before": "Win % before",
-    "key_out_diff": "Key players out, difference",
-    "home_out_mpg": "Home minutes out",
-    "rest_advantage_days": "Rest advantage (days)",
-    "hours_since_prev_tipoff": "Hours since previous tip-off",
-    "altitude_x_rest_deficit": "Altitude x rest deficit",
-    "density_x_travel": "Density x travel",
-    "games_in_prev_14d_incl": "Games, previous 14d",
-    "cumulative_travel_km_7d": "Travel, previous 7d (km)",
-    "cumulative_travel_km_14d": "Travel, previous 14d (km)",
-    "is_back_to_back": "Back-to-back",
-    "venue_elevation_m": "Venue elevation (m)",
-    "b2b_x_travel": "Back-to-back x travel",
-    "Distance_km": "Travel into game (km)",
-    "streak_before": "Streak before",
-    "westward_shift": "Westward shift (hrs)",
-    "games_in_prev_7d_incl": "Games, previous 7d",
-    "opp_streak_before": "Opponent streak before",
-    "elevation_change_m": "Elevation change (m)",
-    "travel_advantage_km": "Travel advantage (km)",
-    "Rest": "Rest (days)", "Shift (hrs)": "Time-zone shift (hrs)",
-    "tz_advantage_hours": "Time-zone advantage (hrs)",
-    "is_four_in_six": "4-in-6", "is_three_in_four": "3-in-4",
-    "rest_deficit_x_travel": "Rest deficit x travel",
-    "eastward_shift": "Eastward shift (hrs)",
-}
+from feature_names import DISPLAY_NAMES as NAMES
 
 R = json.load(open("results.json"))
 raw = pd.read_csv("airball_features.csv", parse_dates=["Date"])
@@ -88,7 +56,8 @@ for row, j in enumerate(order):
     ax.scatter(sv[:, j], row + jitter, c=norm, cmap="RdBu_r",
                s=7, alpha=0.55, linewidths=0, rasterized=True)
 ax.set_yticks(range(len(order)))
-ax.set_yticklabels([NAMES.get(full[j], full[j]) for j in order])
+from feature_names import display_name
+ax.set_yticklabels([display_name(full[j]) for j in order])
 ax.axvline(0, color=MUTED, linewidth=1)
 ax.grid(True, axis="x", color="#ddd3c0", linewidth=0.7)
 ax.set_axisbelow(True)

@@ -387,7 +387,11 @@ def main():
     for row_pos, i in enumerate(pred_idx):
         r = records[i]
         sv = shap_vals[row_pos]
-        top = np.argsort(-sv)[:8]  # signed, higher to lower
+        # Largest contributions either way, then sorted signed
+        # (strongest push to a home win first) for display. Selecting
+        # by signed value alone drops every negative contribution.
+        top = np.argsort(-np.abs(sv))[:12]
+        top = top[np.argsort(-sv[top])]
         shap_top = [{
             "f": feature_names[j],
             "v": (None if math.isnan(X[i, j]) else round(float(X[i, j]), 3)),
@@ -421,7 +425,8 @@ def main():
                     "Injury features for unplayed games are set to the train median "
                     "for both teams (advantage 0; status not yet known); "
                     "form/Elo for upcoming games frozen at last played game. "
-                    "SHAP values are log-odds contributions, top 8 by magnitude.",
+                    "SHAP values are log-odds contributions, top 12 by magnitude, "
+                    "sorted signed for display.",
             "metrics": metrics,
             "features": feature_names,
             "games": len(out_games),
