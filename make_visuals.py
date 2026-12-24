@@ -93,37 +93,22 @@ style(a2, "", "Test season 2025-26.")
 fig.tight_layout(); fig.savefig("ablation.svg"); plt.close(fig)
 
 # --- feature importance, top 12, grouped by type ---
-NAMES = {
-    "elo_diff": ("Elo difference", "form"),
-    "elo_home": ("Home Elo", "form"),
-    "out_mpg_diff": ("Minutes out, difference", "injury"),
-    "opp_win_pct_before": ("Opponent win % before", "form"),
-    "away_out_mpg": ("Away minutes out", "injury"),
-    "back_to_backs_in_prev_14d": ("Back-to-backs, previous 14d", "schedule"),
-    "is_high_altitude_venue": ("High-altitude venue", "schedule"),
-    "win_pct_before": ("Win % before", "form"),
-    "key_out_diff": ("Key players out, difference", "injury"),
-    "home_out_mpg": ("Home minutes out", "injury"),
-    "rest_advantage_days": ("Rest advantage (days)", "schedule"),
-    "hours_since_prev_tipoff": ("Hours since previous tip-off", "schedule"),
-    "is_three_in_four": ("3-in-4", "schedule"),
-    "is_four_in_six": ("4-in-6", "schedule"),
-    "is_back_to_back": ("Back-to-back", "schedule"),
-    "venue_elevation_m": ("Venue elevation (m)", "schedule"),
-    "Distance_km": ("Travel into game (km)", "schedule"),
-    "cumulative_travel_km_7d": ("Travel, previous 7d (km)", "schedule"),
-    "cumulative_travel_km_14d": ("Travel, previous 14d (km)", "schedule"),
-    "games_in_prev_7d_incl": ("Games, previous 7d", "schedule"),
-    "games_in_prev_14d_incl": ("Games, previous 14d", "schedule"),
-    "streak_before": ("Streak before", "form"),
-    "opp_streak_before": ("Opponent streak before", "form"),
+from feature_names import display_name
+GROUPS = {
+    "elo_diff": "form", "elo_home": "form",
+    "out_mpg_diff": "injury", "away_out_mpg": "injury",
+    "home_out_mpg": "injury",
+    "opp_win_pct_before": "form", "win_pct_before": "form",
+    "streak_before": "form", "opp_streak_before": "form",
 }
+def group_of(feature):
+    return GROUPS.get(feature, "schedule")
 GROUP_COLOR = {"form": BLUE, "injury": BRICK, "schedule": GREEN}
 top = R["feature_importance"][:12][::-1]
 fig, ax = plt.subplots(figsize=(7.2, 4.8), dpi=200)
-ax.barh([NAMES[t["feature"]][0] for t in top],
+ax.barh([display_name(t["feature"]) for t in top],
         [t["importance"] for t in top],
-        color=[GROUP_COLOR[NAMES[t["feature"]][1]] for t in top],
+        color=[GROUP_COLOR[group_of(t["feature"])] for t in top],
         height=0.62)
 for i, t in enumerate(top):
     ax.text(t["importance"] + 0.004, i, f"{t['importance']:.3f}",
