@@ -150,10 +150,20 @@ travel into the game barely moves it at all.
 
 ![SHAP, full model](shap.svg)
 
+One game, to see the pushes directly. New York Knicks at
+Philadelphia 76ers, 11 February 2026: the model said 49% home,
+a coin flip, and Philadelphia lost 89-138. The Elo gap and a
+heavy travel week pushed toward New York; the travel advantage
+column and who was out pushed back. That is most games in this
+model: strength first, availability second, schedule a nudge.
+
+![SHAP force plot, Knicks at 76ers](shap_force.svg)
+
 Visuals are regenerated from `results.json` by `make_visuals.py`,
-and the SHAP plot by `make_shap.py`, which refits the full model
-on the same split. The old SHAP force plot came from the 2021
-model with the leakage in it, so it is gone.
+and the SHAP plots by `make_shap.py` and `make_shap_force.py`,
+which refit the full model on the same split. The old SHAP force
+plot came from the 2021 model with the leakage in it, so it is
+gone; this one is the current model.
 
 ## Injury prediction: feasibility test
 
