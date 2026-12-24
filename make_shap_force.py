@@ -100,7 +100,7 @@ json.dump({"date": str(g.Date.date()), "home": g.Team,
 # right (winning), blue arrows left (losing), sorted by SHAP.
 RED, BLUE2, TEAL = "#d92323", "#0b84d8", "#008080"
 order_all = np.argsort(-contribs)
-fig, ax = plt.subplots(figsize=(9.2, 10.5), dpi=200)
+fig, ax = plt.subplots(figsize=(9.2, 11.2), dpi=200)
 fig.patch.set_facecolor("white"); ax.set_facecolor("white")
 labels=[]
 for row, j in enumerate(order_all):
@@ -124,7 +124,8 @@ ax.set_xlim(-lim, lim)
 ax.set_yticks(range(len(order_all)))
 ax.set_yticklabels(list(reversed(labels)), fontsize=8.5)
 ax.axvline(0, color="#999999", lw=0.8)
-ax.set_xlabel("SHAP Contribution", fontsize=11, labelpad=28)
+ax.set_xlabel("SHAP Contribution", fontsize=11, labelpad=52)
+ax.tick_params(axis="x", pad=6)
 ax.grid(True, color="#dddddd", linewidth=0.6)
 ax.set_axisbelow(True)
 for s in ax.spines.values():
@@ -141,23 +142,23 @@ fig.text(0.13, 0.918,
          fontsize=11, fontweight="bold", color="#8b0000", va="top")
 # grey losing/winning band under axis
 from matplotlib.patches import Rectangle
-band = Rectangle((0, -0.055), 1, 0.035, transform=ax.transAxes,
+band = Rectangle((0, -0.075), 1, 0.032, transform=ax.transAxes,
                  facecolor="#cccccc", edgecolor="none", clip_on=False,
                  zorder=5)
 ax.add_patch(band)
-ax.annotate("", xy=(0.02, -0.037), xytext=(0.10, -0.037), zorder=6,
+ax.annotate("", xy=(0.02, -0.059), xytext=(0.10, -0.059), zorder=6,
             xycoords=ax.transAxes,
             arrowprops=dict(arrowstyle="->", color=BLUE2, lw=1.6))
-ax.text(0.46, -0.037, "losing", transform=ax.transAxes, color=BLUE2,
+ax.text(0.46, -0.059, "losing", transform=ax.transAxes, color=BLUE2,
         fontsize=12, ha="right", va="center", zorder=6)
-ax.text(0.54, -0.037, "winning", transform=ax.transAxes, color="#c2185b",
+ax.text(0.54, -0.059, "winning", transform=ax.transAxes, color="#c2185b",
         fontsize=12, ha="left", va="center", zorder=6)
-ax.annotate("", xy=(0.98, -0.037), xytext=(0.90, -0.037), zorder=6,
+ax.annotate("", xy=(0.98, -0.059), xytext=(0.90, -0.059), zorder=6,
             xycoords=ax.transAxes,
             arrowprops=dict(arrowstyle="->", color="#c2185b", lw=1.6))
-fig.text(0.97, 0.015, f"Probability: W: {pred:.2f} | L: {1-pred:.2f}",
+fig.text(0.97, 0.012, f"Probability: W: {pred:.2f} | L: {1-pred:.2f}",
          fontsize=13, color=TEAL, ha="right")
-fig.subplots_adjust(left=0.30, right=0.97, top=0.885, bottom=0.09)
+fig.subplots_adjust(left=0.30, right=0.97, top=0.895, bottom=0.13)
 fig.savefig("shap_force.svg")
 fig.savefig("shap_force.png")
 print("wrote shap_force.svg/png")
