@@ -11,7 +11,7 @@ when the answer is "not much".
 
 ## Explore the predictions
 
-Search every game from 2025-26 and 2026-27, filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/).
+Search every game from 2018-19 to 2026-27 (training seasons labelled in-sample, 2024-25 validation, 2025-26 held-out test), filter by team or date, and open a game to see the predicted probability, the actual result and which features pushed the prediction each way: [interactive site](https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/).
 
 ## Data
 
