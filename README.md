@@ -321,7 +321,7 @@ superseded; do not use their numbers.
 - [airball_api](https://github.com/josedv82/airball_api) — the same
   metrics over HTTP.
 - [NBA Schedule Density](https://josedv82.github.io/NBA-Game-Density-App/web/)
-  — the one app: schedule density, Team, Next stretch and this
-  model's win chance.
+  — the one app: schedule density, Team, Next stretch, Schedule
+  luck, Just back and this model's win chance.
 
 Jose Fernandez on X: [@the_hidden_game](https://x.com/the_hidden_game).
