@@ -312,8 +312,10 @@ def main():
         tri = NICKNAME_TO_TRI.get(row.get("Team") or "")
         if tri and row.get("LastSeen"):
             newest[tri] = max(newest.get(tri, ""), row["LastSeen"])
+    # Two days, as in out_now and the main app: the day after a day without
+    # games (25 December, for example) the newest report is two days old.
     report_ok = bool(newest) and \
-        max(newest.values()) >= (TODAY - timedelta(days=1)).isoformat()
+        max(newest.values()) >= (TODAY - timedelta(days=2)).isoformat()
 
     def out_now(tri):
         """Out on the team's newest report: the same rule as the main app
