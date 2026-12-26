@@ -1,9 +1,12 @@
 name: Update win chance
 on:
   schedule:
-    # 09:05, 18:05 and 22:35 UTC (04:05, 13:05 and 17:35 in New York in winter)
-    - cron: "5 9,18 * 10-12,1-4 *"
-    - cron: "35 22 * 10-12,1-4 *"
+    # Teams keep changing their injury report until tip-off, so the win
+    # chance is worked out again through the afternoon and evening.
+    # New York in winter: 04:05, 11:35, 13:35, 15:35, 17:35, 19:05, 21:05
+    - cron: "5 9 * 10-12,1-6 *"
+    - cron: "35 16,18,20,22 * 10-12,1-6 *"
+    - cron: "5 0,2 * 1-6,10-12 *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -33,13 +36,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache
-          key: seasons-${{ github.run_id }}
-          restore-keys: seasons-
+          key: seasons-2-${{ github.run_id }}
+          restore-keys: seasons-2-
       - name: Work out and check the new win chances
         if: github.event_name != 'push'
         run: |
           pip install -r requirements-app.txt
-          python generate_predictions.py --fresh --app-only
+          python generate_predictions.py --fresh
           python check_feed.py
       - name: Save them in the repo
         if: github.event_name != 'push'

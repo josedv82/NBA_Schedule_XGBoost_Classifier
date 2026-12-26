@@ -1,64 +1,50 @@
 #!/usr/bin/env python3
-"""Generate XGBoost home-win predictions dataset for the website.
+"""Win chance for every NBA game, for the main app.
 
-Reimplementation (not repo code) of the described full model:
-  features   SCHEDULE + FORM + INTERACTIONS + INJURY
-  Elo        K=10, home-court +40 in the expectation, pregame ratings,
+Model
+  inputs     schedule, team strength and form, who is out: 45 numbers
+  Elo        K=10, home court +40 in the expectation, pregame ratings,
              carried across seasons without regression
-  XGBoost    max_depth=2, learning_rate=0.03, n_estimators=500
-  Train      seasons 2018-19 .. 2024-25 (start years 2018..2024)
-  Test       2025-26 (start year 2025); also predict 2026-27 played+upcoming
-             with the same fitted model (no refit on the test season)
+  XGBoost    max_depth=2, learning_rate=0.03, 250 trees
+  training   a season is predicted by a model that has only seen the
+             seasons before it. The current season uses everything
+             from 2018-19 to last season.
 
 Data: airball_api https://airball-api.onrender.com
-  GET /v1/schedule?season=<start year>          one row per team-game
-  GET /v1/players/game-logs?season=<start year> minutes baselines for injuries
-  GET /nba_injuries?start_date=&end_date=       injury spells (FirstSeen..LastSeen)
+  GET /v1/schedule?season=<start year>           one row per team-game
+  GET /v1/players/game-logs?season=<start year>  usual minutes
+  GET /v1/injuries?season=<start year>           who was out, game by game
 
-Requires: xgboost, scikit-learn, shap, numpy
-  (in this workspace: PYTHONPATH=$HOME/.local/lib/python3.12/site-packages)
+Who is out: for each team, the usual minutes of the players who are Out in
+the last version of the NBA's injury report for that game. Usual minutes are
+the player's average so far this season, or last season's before his first
+game; players with neither are left out of the sum. G League players do not
+count. For a coming game whose report is not in yet, the list of the team's
+last game is used and the game is marked (r = 0).
 
-Injury feature: for each team-game, sum of baseline minutes-per-game over
-players with an "Out" spell covering the game date. Baseline = player's mean
-minutes in prior appearances that season, else previous season's mean, else
-unknown (skipped). Unplayed games today and tomorrow use the newest injury
-report (players listed Out only, the same rule as the main app); for later
-unplayed games injury status is not yet known, so the injury features are
-set to the train-set median for both teams (advantage 0): NaN would be worse
-here, because training rows never have NaN injury values, so XGBoost's
-learned default direction for NaN is arbitrary and distorts upcoming-game
-probabilities.
+Form (win %, streak, last ten, margin) uses earlier games of the same season
+only, so coming games have the form of each team's last played game.
 
-App feed: docs/app/win-chance-<season>.json for the held-out and current
-seasons (played games plus each team's next game only, frozen at tip-off)
-and docs/app/model-card.json, for the main app. --fresh downloads the
-current season again (past seasons stay cached); --app-only writes only
-those three files. check_feed.py stops the scheduled update if the feed
-looks wrong.
-
-Form features (win pct, streak, last-10, point diff) use prior games in the
-same season only. Upcoming games therefore carry form/Elo frozen at each
-team's last played game.
-
-Output: predictions.json next to this script (compact, <2MB).
-Responses are cached under .cache/ next to this script (delete to refetch);
-the cache survives restarts, which matters because uncached historical
-seasons take ~2 minutes each server-side.
+Output, in docs/app/:
+  win-chance-<season>.json   played games plus each team's next game only.
+                             A prediction is frozen at tip-off.
+  model-card.json            the track record, for the app's Model page
+--fresh downloads the current season again; past seasons stay in .cache/.
+check_feed.py stops the scheduled update if the files look wrong.
 """
 import json
 import math
 import os
 import sys
 import time
-import unicodedata
 import urllib.request
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import numpy as np
-from sklearn.metrics import log_loss, roc_auc_score, brier_score_loss
+from sklearn.metrics import log_loss, roc_auc_score
 from xgboost import XGBClassifier
 import shap
 
@@ -66,15 +52,15 @@ from feature_names import DISPLAY_NAMES, MEANINGS
 
 BASE = "https://airball-api.onrender.com"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "predictions.json")
+FEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "app")
 SEASONS = list(range(2018, 2027))          # 2018-19 .. 2026-27
-TEST_SEASON = 2025
-PREDICT_SEASONS = tuple(range(2018,2027))
+FIRST_TESTED = 2020     # the first season with two seasons before it
+MODEL = dict(max_depth=2, learning_rate=0.03, n_estimators=250,
+             eval_metric="logloss", tree_method="hist", random_state=42)
 ELO_K, ELO_HOME, ELO_START = 10.0, 40.0, 1500.0
 
-# ---- feed for the main app (docs/app/, served at /app/) -------------------
-APP_SEASONS = (2025, 2026)      # held-out season and current season only
 CURRENT = max(SEASONS)
+APP_SEASONS = (CURRENT - 1, CURRENT)       # the seasons the app shows
 NOW = datetime.fromisoformat(os.environ["NOW"]) if os.environ.get("NOW") \
     else datetime.now(timezone.utc)
 TODAY = NOW.astimezone(ZoneInfo("America/New_York")).date()   # NBA dates
@@ -102,16 +88,8 @@ SCHEDULE = {"rest_advantage_days", "rest_days_home", "rest_days_away",
             "high_altitude_venue", "neutral_site", "elo_diff_x_rest_adv",
             "win_pct_diff_x_rest_adv", "rest_adv_x_travel_adv"}
 
-NICKNAME_TO_TRI = {
-    "76ers": "PHI", "Blazers": "POR", "Bucks": "MIL", "Bulls": "CHI",
-    "Cavaliers": "CLE", "Celtics": "BOS", "Clippers": "LAC", "Grizzlies": "MEM",
-    "Hawks": "ATL", "Heat": "MIA", "Hornets": "CHA", "Jazz": "UTA",
-    "Kings": "SAC", "Knicks": "NYK", "Lakers": "LAL", "Magic": "ORL",
-    "Mavericks": "DAL", "Nets": "BKN", "Nuggets": "DEN", "Pacers": "IND",
-    "Pelicans": "NOP", "Pistons": "DET", "Raptors": "TOR", "Rockets": "HOU",
-    "Spurs": "SAS", "Suns": "PHX", "Thunder": "OKC", "Timberwolves": "MIN",
-    "Warriors": "GSW", "Wizards": "WAS",
-}
+TEAMS = set("""ATL BKN BOS CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM
+MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS""".split())
 
 
 def fetch(path, cache_name, timeout=600, retries=8):
@@ -146,102 +124,6 @@ def fetch(path, cache_name, timeout=600, retries=8):
     raise RuntimeError(f"could not fetch {url}: {last_err}")
 
 
-def norm_name(name):
-    name = unicodedata.normalize("NFKD", name or "")
-    name = "".join(c for c in name if not unicodedata.combining(c))
-    return " ".join(name.lower().replace(".", "").replace("'", "").split())
-
-
-def app_feed(records, prob, X, shap_vals, base, names, model_card):
-    """Write docs/app/win-chance-<season>.json and model-card.json.
-
-    Holds played games and each team's next game, nothing later.
-    factors  [plain name, meaning, 1 if yes/no]
-    p        home team's win chance
-    r        1 when the injury report was used
-    x        the 12 largest SHAP values, highest first:
-             [factor number, value, SHAP in log-odds]
-    """
-    missing = [n for n in names if n not in OUT_FEATS | STRENGTH | SCHEDULE
-               or n not in DISPLAY_NAMES or n not in MEANINGS]
-    if missing:
-        raise SystemExit(f"features without a group or a name: {missing}")
-    if len(shap_vals) != len(records) or len(prob) != len(records):
-        raise SystemExit("SHAP rows do not line up with the games")
-    # SHAP must add back up to the prediction, or the arrows are wrong.
-    back = 1 / (1 + np.exp(-(base + shap_vals.sum(axis=1))))
-    if np.abs(back - prob).max() > 0.001:
-        raise SystemExit("SHAP values do not add up to the predictions")
-
-    folder = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                          "docs", "app")
-    os.makedirs(folder, exist_ok=True)
-    made = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    def started(r):
-        return str(r["tipoff"])[:16] <= made[:16]
-    upcoming = {}                       # team -> tip-off of its next game
-    for r in records:
-        if r["season"] == CURRENT and not r["played"] and not started(r):
-            for t in (r["home"], r["away"]):
-                upcoming[t] = min(upcoming.get(t, "9"), str(r["tipoff"]))
-
-    shown = {}
-    for season in APP_SEASONS:
-        path = os.path.join(folder, f"win-chance-{season}.json")
-        before = {}
-        if os.path.exists(path):
-            with open(path) as fh:
-                before = {g["id"]: g for g in json.load(fh)["games"]}
-        games = []
-        for i, r in enumerate(records):
-            if r["season"] != season:
-                continue
-            old = before.get(r["game_id"])
-            if old and started(r):
-                g = old                 # frozen at tip-off, never rewritten
-            elif r["played"] or (not started(r) and str(r["tipoff"]) in
-                                 (upcoming[r["home"]], upcoming[r["away"]])):
-                sv = shap_vals[i]
-                top = sorted(np.argsort(-np.abs(sv))[:12], key=lambda j: -sv[j])
-                g = {"id": r["game_id"], "d": r["date"], "h": r["home"],
-                     "a": r["away"], "p": round(float(prob[i]), 3),
-                     "r": int(r["report"]),
-                     "x": [[int(j), None if math.isnan(X[i, j])
-                            else round(float(X[i, j]), 3),
-                            round(float(sv[j]), 4)] for j in top]}
-            else:
-                continue                # not the next game for either team
-            games.append(g)
-            if r["home_win"] is not None:
-                shown.setdefault(season, []).append((g["p"], r["home_win"]))
-        with open(path, "w") as fh:
-            json.dump({"season": season, "made": made,
-                       "factors": [[DISPLAY_NAMES[n], MEANINGS[n],
-                                    int(n in FLAGS)] for n in names],
-                       "games": games}, fh, separators=(",", ":"))
-        print(path, os.path.getsize(path), len(games), flush=True)
-
-    def score(season):
-        t = shown.get(season, [])
-        n = max(1, len(t))
-        return {"label": f"{season}-{str(season + 1)[-2:]}", "games": len(t),
-                "right": round(sum((p >= 0.5) == bool(w) for p, w in t) / n, 3),
-                "home": round(sum(w for _, w in t) / n, 3)}
-    bins = []
-    for lo, hi in ((0, .3), (.3, .4), (.4, .5), (.5, .6), (.6, .7), (.7, 1.01)):
-        t = [(p, w) for p, w in shown.get(TEST_SEASON, []) if lo <= p < hi]
-        if t:
-            bins.append({"said": round(sum(p for p, _ in t) / len(t), 3),
-                         "was": round(sum(w for _, w in t) / len(t), 3),
-                         "games": len(t)})
-    with open(os.path.join(folder, "model-card.json"), "w") as fh:
-        json.dump({"made": made, "train": "2018-19 to 2024-25",
-                   "last_season": score(TEST_SEASON),
-                   "this_season": score(CURRENT),
-                   "calibration": bins, "versions": model_card}, fh, indent=1)
-
-
 def num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else math.nan
 
@@ -250,98 +132,67 @@ def flag(v):
     return 1.0 if v is True else (0.0 if v is False else math.nan)
 
 
-def main():
-    # ---- fetch -------------------------------------------------------------
+def download():
     jobs = {}
     for s in SEASONS:
         jobs[f"sched{s}"] = (f"/v1/schedule?season={s}", f"sched_{s}.json")
         jobs[f"logs{s}"] = (f"/v1/players/game-logs?season={s}", f"logs_{s}.json")
-        jobs[f"inj{s}"] = (
-            f"/nba_injuries?start_date={s}-10-01&end_date={s + 1}-06-30",
-            f"inj_{s}.json",
-        )
+        jobs[f"out{s}"] = (f"/v1/injuries?season={s}", f"injuries_{s}.json")
     data = {}
     # 2 workers: the free Render instance drops/502s under heavier concurrency
     with ThreadPoolExecutor(max_workers=2) as pool:
         futs = {k: pool.submit(fetch, p, c) for k, (p, c) in jobs.items()}
         for k, fut in futs.items():
-            data[k] = fut.result()
+            data[k] = fut.result()["data"]
             print(f"got {k}", flush=True)
+    return data
 
-    # ---- player minutes baselines -----------------------------------------
-    # prior_mpg[(season, norm_name, date)] is too granular; instead keep, per
-    # (season, name), sorted (date, cumulative prior mean) plus season mean.
-    season_mean_mpg = {}      # (season, name) -> mean minutes that season
-    appearances = defaultdict(list)  # (season, name) -> [(date, minutes)]
-    for s in SEASONS:
-        logs = data[f"logs{s}"]["data"]["logs"]
-        per_player = defaultdict(list)
-        for row in logs:
-            if row.get("minutes") is None:
-                continue
-            per_player[norm_name(row["player_name"])].append(
-                (row["date"], float(row["minutes"])))
-        for name, apps in per_player.items():
-            apps.sort()
-            appearances[(s, name)] = apps
-            season_mean_mpg[(s, name)] = float(np.mean([m for _, m in apps]))
 
-    def baseline_mpg(season, name, game_date):
-        apps = appearances.get((season, name), [])
-        prior = [m for d, m in apps if d < game_date]
-        if prior:
-            return float(np.mean(prior))
-        prev = season_mean_mpg.get((season - 1, name))
-        return prev  # may be None
+class Absences:
+    """Who is out, and how many minutes a game that takes away."""
 
-    # ---- injury spells: Out only, per team --------------------------------
-    spells = defaultdict(list)  # tri -> [(first, last, norm_name, season)]
-    for s in SEASONS:
-        for row in data[f"inj{s}"]:
-            if row.get("Status") != "Out":
-                continue
-            tri = NICKNAME_TO_TRI.get(row.get("Team") or "")
-            if not tri or not row.get("FirstSeen") or not row.get("LastSeen"):
-                continue
-            spells[tri].append((row["FirstSeen"], row["LastSeen"],
-                                norm_name(row.get("Player")), s))
+    def __init__(self, data):
+        self.lists = {}                  # (team, date) -> [player, ...], filed only
+        self.dates = defaultdict(list)   # (season, team) -> dates with a list
+        for s in SEASONS:
+            for g in data[f"out{s}"]["games"]:
+                if not g["filed"]:
+                    continue
+                self.lists[g["team"], g["date"]] = [
+                    p["player_id"] or p["player"] for p in g["players"]
+                    if p["status"] == "Out" and p["type"] != "g_league"]
+                self.dates[s, g["team"]].append(g["date"])
+        for dates in self.dates.values():
+            dates.sort()
+        self.minutes = defaultdict(list)     # (season, player id) -> [(date, min)]
+        for s in SEASONS:
+            for row in data[f"logs{s}"]["logs"]:
+                if row.get("minutes") is not None:
+                    self.minutes[s, str(row["player_id"])].append(
+                        (row["date"], float(row["minutes"])))
 
-    # Newest listing per team, any status, this season only.
-    newest = {}
-    for row in data[f"inj{CURRENT}"]:
-        tri = NICKNAME_TO_TRI.get(row.get("Team") or "")
-        if tri and row.get("LastSeen"):
-            newest[tri] = max(newest.get(tri, ""), row["LastSeen"])
-    # Two days, as in out_now and the main app: the day after a day without
-    # games (25 December, for example) the newest report is two days old.
-    report_ok = bool(newest) and \
-        max(newest.values()) >= (TODAY - timedelta(days=2)).isoformat()
+    def usual(self, season, player, day):
+        """Average minutes before this day, else last season's average."""
+        before = [m for d, m in self.minutes.get((season, player), []) if d < day] \
+            or [m for _, m in self.minutes.get((season - 1, player), [])]
+        return float(np.mean(before)) if before else None
 
-    def out_now(tri):
-        """Out on the team's newest report: the same rule as the main app
-        (splitAvailability). Older than two days means nobody is listed."""
-        last_report = newest.get(tri, "")
-        if last_report < (TODAY - timedelta(days=2)).isoformat():
-            return set()
-        return {name for _, last, name, s in spells.get(tri, [])
-                if s == CURRENT and last >= last_report}
+    def of(self, season, team, day):
+        """(minutes a game missing, players out, whether the team has filed)"""
+        filed = (team, day) in self.lists
+        out = self.lists.get((team, day))
+        if not filed:                        # the list of the last game before it
+            earlier = [d for d in self.dates[season, team] if d < day]
+            out = self.lists[team, earlier[-1]] if earlier else []
+        usual = [self.usual(season, p, day) for p in out]
+        return sum(m for m in usual if m is not None), float(len(out)), filed
 
-    def out_mpg(tri, season, game_date, now=False):
-        players = out_now(tri) if now else {
-            name for first, last, name, s in spells.get(tri, [])
-            if s == season and first <= game_date <= last}
-        total, counted = 0.0, 0
-        for name in players:
-            mpg = baseline_mpg(season, name, game_date)
-            if mpg is not None:
-                total += mpg
-                counted += 1
-        return total, len(players), counted
 
+def build_records(data):
     # ---- pair team-game rows into games ------------------------------------
     games = []
     for s in SEASONS:
-        rows = data[f"sched{s}"]["data"]["games"]
+        rows = data[f"sched{s}"]["games"]
         by_id = defaultdict(list)
         for r in rows:
             if (r.get("season_phase") or "").lower() in ("preseason", "pre-season"):
@@ -355,7 +206,7 @@ def main():
             if home is None:
                 continue
             # All-Star and exhibition sides are not NBA teams.
-            if not {home["team"], away["team"]} <= set(NICKNAME_TO_TRI.values()):
+            if not {home["team"], away["team"]} <= TEAMS:
                 continue
             games.append({"season": s, "game_id": gid,
                           "home_row": home, "away_row": away,
@@ -368,7 +219,8 @@ def main():
         played = sum(1 for g in gs if g["home_row"].get("score_for") is not None)
         print(f"  {s}: {len(gs)} games, {played} played", flush=True)
 
-    # ---- sequential form / Elo / features ----------------------------------
+    out = Absences(data)
+    # ---- form, Elo and inputs, game by game ----------------------------------
     elo = defaultdict(lambda: ELO_START)
     form = {}  # (season, tri) -> dict(wins, games, streak, results[], margin_sum)
 
@@ -396,20 +248,8 @@ def main():
         a_wp, a_streak, a_l10, a_mgn = form_feats(form_state(s, away))
         elo_h, elo_a = elo[home], elo[away]
         elo_diff = elo_h + ELO_HOME - elo_a
-
-        # Today's and tomorrow's games use the injury report.
-        near = (not played and s == CURRENT and report_ok
-                and g["date"] <= (TODAY + timedelta(days=1)).isoformat())
-        known = played or near
-        if played:
-            h_out, h_out_n, _ = out_mpg(home, s, g["date"])
-            a_out, a_out_n, _ = out_mpg(away, s, g["date"])
-        elif near:
-            h_out, h_out_n, _ = out_mpg(home, s, g["date"], now=True)
-            a_out, a_out_n, _ = out_mpg(away, s, g["date"], now=True)
-        else:
-            h_out = a_out = math.nan
-            h_out_n = a_out_n = math.nan
+        h_out, h_out_n, h_filed = out.of(s, home, g["date"])
+        a_out, a_out_n, a_filed = out.of(s, away, g["date"])
 
         rest_adv = num(hr.get("rest_advantage_days"))
         travel_adv = num(hr.get("travel_advantage_km")) / 1000.0
@@ -460,11 +300,11 @@ def main():
             "elo_home": elo_h,
             "elo_away": elo_a,
             "elo_diff_home_adj": elo_diff,
-            # INJURY (baseline mpg of players listed Out)
+            # WHO IS OUT (their usual minutes)
             "out_mpg_home": h_out,
             "out_mpg_away": a_out,
             "injury_advantage_mpg": injury_adv,
-            "out_count_diff": (a_out_n - h_out_n) if known else math.nan,
+            "out_count_diff": a_out_n - h_out_n,
             # INTERACTIONS
             "elo_diff_x_rest_adv": elo_diff / 100.0 * rest_adv,
             "win_pct_diff_x_rest_adv": wp_diff * rest_adv,
@@ -474,8 +314,8 @@ def main():
         }
         records.append({
             "date": g["date"], "season": s, "home": home, "away": away,
-            "game_id": str(g["game_id"]), "tipoff": g["tipoff"], "report": known,
-            "played": played, "home_score": hs, "away_score": as_,
+            "game_id": str(g["game_id"]), "tipoff": g["tipoff"],
+            "report": h_filed and a_filed, "played": played,
             "home_win": (1 if hs > as_ else 0) if played else None,
             "feats": feats,
         })
@@ -496,154 +336,159 @@ def main():
             elo[home] += delta
             elo[away] -= delta
 
-    # Unplayed games: impute median injury load for both teams (see docstring)
-    train_out = [r["feats"][k] for r in records
-                 if r["played"] and r["season"] < TEST_SEASON
-                 for k in ("out_mpg_home", "out_mpg_away")]
-    median_out = float(np.median(train_out))
-    print(f"median out_mpg (train): {median_out:.1f}", flush=True)
+    return records
+
+
+def auc(y, p):
+    return round(float(roc_auc_score(y, p)), 3)
+
+
+def train_and_test(records):
+    """Every season from FIRST_TESTED on, predicted by a model that has only
+    seen the seasons before it. Returns the inputs, the win chances, the SHAP
+    values of the seasons the app shows, and the track record."""
+    names = list(records[0]["feats"])
+    missing = [n for n in names if n not in OUT_FEATS | STRENGTH | SCHEDULE
+               or n not in DISPLAY_NAMES or n not in MEANINGS]
+    if missing:
+        raise SystemExit(f"features without a group or a name: {missing}")
+    X = np.array([[r["feats"][f] for f in names] for r in records], dtype=float)
+    y = np.array([-1 if r["home_win"] is None else r["home_win"] for r in records])
+    season = np.array([r["season"] for r in records])
+    played = y >= 0
+    groups = (("Schedule only", SCHEDULE - {"elo_diff_x_rest_adv",
+                                            "win_pct_diff_x_rest_adv"}),
+              ("Team strength only", STRENGTH),
+              ("Strength and schedule", STRENGTH | SCHEDULE),
+              ("Everything, with who is out", STRENGTH | SCHEDULE | OUT_FEATS))
+    part = {label: np.full(len(y), np.nan) for label, _ in groups}
+    shap_vals = np.full(X.shape, np.nan)
+    for s in range(FIRST_TESTED, CURRENT + 1):
+        train, test = played & (season < s), season == s
+        for label, keep in groups:
+            cols = [i for i, n in enumerate(names) if n in keep]
+            model = XGBClassifier(**MODEL).fit(X[train][:, cols], y[train])
+            part[label][test] = model.predict_proba(X[test][:, cols])[:, 1]
+        if s in APP_SEASONS:             # the last one fitted has every input
+            explain = shap.TreeExplainer(model)
+            values = np.asarray(explain.shap_values(X[test]))
+            # SHAP must add back up to the prediction, or the arrows are wrong.
+            base = float(np.ravel(explain.expected_value)[-1])
+            back = 1 / (1 + np.exp(-(base + values.sum(axis=1))))
+            if np.abs(back - part[groups[-1][0]][test]).max() > 0.001:
+                raise SystemExit("SHAP values do not add up to the predictions")
+            shap_vals[test] = values
+    prob = part[groups[-1][0]]
+
+    stronger = X[:, names.index("elo_home")] > X[:, names.index("elo_away")]
+    past = played & (season >= FIRST_TESTED) & (season < CURRENT)
+
+    def row(label, mask):
+        return {"label": label, "games": int(mask.sum()),
+                "right": round(float(np.mean((prob[mask] >= .5) == y[mask])), 3),
+                "stronger": round(float(np.mean(stronger[mask] == y[mask])), 3),
+                "home": round(float(np.mean(y[mask])), 3)}
+    bins = []
+    for lo, hi in ((0, .3), (.3, .4), (.4, .5), (.5, .6), (.6, .7), (.7, 1.01)):
+        t = past & (prob >= lo) & (prob < hi)
+        bins.append({"said": round(float(prob[t].mean()), 3),
+                     "was": round(float(y[t].mean()), 3), "games": int(t.sum())})
+    print(f"log loss {log_loss(y[past], prob[past]):.4f}, "
+          f"AUC {auc(y[past], prob[past])}", flush=True)
+    return names, X, prob, shap_vals, {
+        "train": f"2018-19 to {season_name(CURRENT - 1)}",
+        "all": row(f"{season_name(FIRST_TESTED)} to {season_name(CURRENT - 1)}", past),
+        "seasons": [row(season_name(s), played & (season == s))
+                    for s in range(FIRST_TESTED, CURRENT)],
+        "calibration": bins,
+        "versions": [{"name": label, "auc": auc(y[past], part[label][past])}
+                     for label, _ in groups]}
+
+
+def season_name(s):
+    return f"{s}-{str(s + 1)[-2:]}"
+
+
+def app_feed(records, names, X, prob, shap_vals, card, report_time):
+    """win-chance-<season>.json
+    factors  [plain name, meaning, 1 if yes/no]
+    p        home team's win chance
+    r        1 when both teams had filed their injury report
+    x        the 12 largest SHAP values, highest first:
+             [factor number, value, SHAP in log-odds]
+    report   when the newest injury report was published
+    """
+    os.makedirs(FEED, exist_ok=True)
+    made = NOW.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def started(r):
+        return str(r["tipoff"])[:16] <= made[:16]
+    upcoming = {}                       # team -> tip-off of its next game
     for r in records:
-        if not r["report"]:
-            r["feats"]["out_mpg_home"] = median_out
-            r["feats"]["out_mpg_away"] = median_out
-            r["feats"]["injury_advantage_mpg"] = 0.0
-            r["feats"]["out_count_diff"] = 0.0
-            r["feats"]["elo_diff_x_injury_adv"] = 0.0
+        if r["season"] == CURRENT and not r["played"] and not started(r):
+            for t in (r["home"], r["away"]):
+                upcoming[t] = min(upcoming.get(t, "9"), str(r["tipoff"]))
 
-    feature_names = list(records[0]["feats"].keys())
-    X = np.array([[r["feats"][f] for f in feature_names] for r in records],
-                 dtype=float)
-    y = np.array([r["home_win"] if r["home_win"] is not None else -1
-                  for r in records])
-    season_arr = np.array([r["season"] for r in records])
-    played_arr = np.array([r["played"] for r in records])
+    shown = []
+    for season in APP_SEASONS:
+        path = os.path.join(FEED, f"win-chance-{season}.json")
+        before = {}
+        if os.path.exists(path):
+            with open(path) as fh:
+                last = json.load(fh)
+            # A file without "report" was made with the old injury lists:
+            # its played games are worked out once more, by a model that
+            # has only seen the seasons before.
+            if "report" in last:
+                before = {g["id"]: g for g in last["games"]}
+        games = []
+        for i, r in enumerate(records):
+            if r["season"] != season:
+                continue
+            old = before.get(r["game_id"])
+            if old and started(r):
+                g = old                 # frozen at tip-off, never rewritten
+            elif r["played"] or (not started(r) and str(r["tipoff"]) in
+                                 (upcoming[r["home"]], upcoming[r["away"]])):
+                sv = shap_vals[i]
+                top = sorted(np.argsort(-np.abs(sv))[:12], key=lambda j: -sv[j])
+                g = {"id": r["game_id"], "d": r["date"], "h": r["home"],
+                     "a": r["away"], "p": round(float(prob[i]), 3),
+                     "r": int(r["report"]),
+                     "x": [[int(j), None if math.isnan(X[i, j])
+                            else round(float(X[i, j]), 3),
+                            round(float(sv[j]), 4)] for j in top]}
+            else:
+                continue                # not the next game for either team
+            games.append(g)
+            if season == CURRENT and r["home_win"] is not None:
+                shown.append((g["p"], r["home_win"], X[i, names.index("elo_home")]
+                              > X[i, names.index("elo_away")]))
+        with open(path, "w") as fh:
+            json.dump({"season": season, "made": made, "report": report_time,
+                       "factors": [[DISPLAY_NAMES[n], MEANINGS[n],
+                                    int(n in FLAGS)] for n in names],
+                       "games": games}, fh, separators=(",", ":"))
+        print(path, os.path.getsize(path), len(games), flush=True)
 
-    train_mask = played_arr & (season_arr < TEST_SEASON)
-    test_mask = played_arr & (season_arr == TEST_SEASON)
-    print(f"train n={train_mask.sum()}  test n={test_mask.sum()}", flush=True)
+    # This season counts what the app really showed before each game.
+    n = max(1, len(shown))
+    card["this_season"] = {
+        "label": season_name(CURRENT), "games": len(shown),
+        "right": round(sum((p >= .5) == bool(w) for p, w, _ in shown) / n, 3),
+        "stronger": round(sum(s == bool(w) for _, w, s in shown) / n, 3),
+        "home": round(sum(w for _, w, _ in shown) / n, 3)}
+    with open(os.path.join(FEED, "model-card.json"), "w") as fh:
+        json.dump({"made": made, **card}, fh, indent=1)
 
-    model = XGBClassifier(max_depth=2, learning_rate=0.03, n_estimators=500,
-                          eval_metric="logloss", tree_method="hist",
-                          random_state=42)
-    model.fit(X[train_mask], y[train_mask])
 
-    pred_all = model.predict_proba(X)[:, 1]
-    metrics = {
-        "test_season": "2025-26",
-        "test_n": int(test_mask.sum()),
-        "train_n": int(train_mask.sum()),
-        "log_loss": round(float(log_loss(y[test_mask], pred_all[test_mask])), 4),
-        "auc": round(float(roc_auc_score(y[test_mask], pred_all[test_mask])), 4),
-        "brier": round(float(brier_score_loss(y[test_mask], pred_all[test_mask])), 4),
-        "accuracy": round(float(np.mean(
-            (pred_all[test_mask] >= 0.5) == y[test_mask])), 4),
-        "home_win_rate_test": round(float(np.mean(y[test_mask])), 4),
-    }
-    print("metrics:", metrics, flush=True)
-
-    # ---- the same model with fewer inputs, for the app's Model page --------
-    versions = []
-    for label, keep in (("Schedule only", SCHEDULE - {"elo_diff_x_rest_adv",
-                                                     "win_pct_diff_x_rest_adv"}),
-                        ("Team strength only", STRENGTH),
-                        ("Strength and schedule", STRENGTH | SCHEDULE),
-                        ("Everything, with who is out",
-                         STRENGTH | SCHEDULE | OUT_FEATS)):
-        cols = [i for i, n in enumerate(feature_names) if n in keep]
-        part = XGBClassifier(max_depth=2, learning_rate=0.03, n_estimators=500,
-                             eval_metric="logloss", tree_method="hist",
-                             random_state=42)
-        part.fit(X[train_mask][:, cols], y[train_mask])
-        versions.append({"name": label, "auc": round(float(roc_auc_score(
-            y[test_mask],
-            part.predict_proba(X[test_mask][:, cols])[:, 1])), 3)})
-
-    # ---- SHAP for predicted seasons ----------------------------------------
-    pred_idx = [i for i, r in enumerate(records) if r["season"] in PREDICT_SEASONS]
-    explainer = shap.TreeExplainer(model)
-    shap_vals = explainer.shap_values(X[pred_idx])
-    if isinstance(shap_vals, list):
-        shap_vals = shap_vals[-1]
-    shap_vals = np.asarray(shap_vals)
-    print(f"shap shape {shap_vals.shape}", flush=True)
-    app_feed(records, pred_all, X, shap_vals,
-             float(np.ravel(explainer.expected_value)[-1]),
-             feature_names, versions)
-    if "--app-only" in sys.argv:
-        return
-
-    out_games = []
-    for row_pos, i in enumerate(pred_idx):
-        r = records[i]
-        sv = shap_vals[row_pos]
-        # Largest contributions either way, then sorted signed
-        # (strongest push to a home win first) for display. Selecting
-        # by signed value alone drops every negative contribution.
-        top = np.argsort(-np.abs(sv))[:12]
-        top = top[np.argsort(-sv[top])]
-        shap_top = [{
-            "f": feature_names[j],
-            "v": (None if math.isnan(X[i, j]) else round(float(X[i, j]), 3)),
-            "s": round(float(sv[j]), 4),
-        } for j in top]
-        out_games.append({
-            "date": r["date"],
-            "season": f"{r['season']}-{str(r['season'] + 1)[-2:]}",
-            "split": ("current" if r["season"]==2026 and r["played"] else "upcoming" if r["season"]==2026 else "test" if r["season"]==2025 else "validation" if r["season"]==2024 else "train"),
-            "home": r["home"],
-            "away": r["away"],
-            "pred_home": round(float(pred_all[i]), 4),
-            "actual": ({"home_score": r["home_score"],
-                        "away_score": r["away_score"],
-                        "home_win": bool(r["home_win"])}
-                       if r["played"] else None),
-            "shap": shap_top,
-        })
-
-    payload = {
-        "meta": {
-            "generated": date.today().isoformat(),
-            "model": "XGBoost max_depth=2 learning_rate=0.03 n_estimators=500; "
-                     "features SCHEDULE+FORM+INTERACTIONS+INJURY; "
-                     "Elo K=10 home+40 pregame, carried across seasons",
-            "train_seasons": "2018-19..2024-25",
-            "test_season": "2025-26",
-            "predict_seasons": [f"{s}-{str(s+1)[-2:]}" for s in PREDICT_SEASONS],
-            "split_note": "Trained on 2018-19 to 2024-25 (2024-25 was the validation season for model choices and is included in the final fit). 2025-26 is held out: the model never saw it in training. 2026-27 is current/upcoming. Earlier seasons shown are in-sample training predictions, not held-out evidence.",
-            "note": "2026-27 predicted with the model fitted on <2025-26 (no refit). "
-                    "Injury features for unplayed games are set to the train median "
-                    "for both teams (advantage 0; status not yet known); "
-                    "form/Elo for upcoming games frozen at last played game. "
-                    "SHAP values are log-odds contributions, top 12 by magnitude, "
-                    "sorted signed for display.",
-            "metrics": metrics,
-            "features": feature_names,
-            "games": len(out_games),
-        },
-        "games": out_games,
-    }
-    outdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs")
-    os.makedirs(outdir, exist_ok=True)
-    files=[]
-    for s in PREDICT_SEASONS:
-        label=f"{s}-{str(s+1)[-2:]}"
-        gs=[g for g in out_games if g["season"]==label]
-        fn=f"predictions-{s}.json"; files.append(fn)
-        with open(os.path.join(outdir,fn),"w") as fh:
-            json.dump({"season":label,"games":gs},fh,separators=(",",":"))
-        print(fn, os.path.getsize(os.path.join(outdir,fn)), len(gs), flush=True)
-    payload["meta"]["files"]=files
-    payload["games"]=[]
-    with open(os.path.join(outdir,"predictions.json"),"w") as fh:
-        json.dump(payload,fh,separators=(",",":"))
-    size = os.path.getsize(os.path.join(outdir,"predictions.json"))
-    by_season = defaultdict(lambda: [0, 0])
-    for g in out_games:
-        by_season[g["season"]][0] += 1
-        by_season[g["season"]][1] += int(g["actual"] is not None)
-    print(f"wrote {OUT}: {size} bytes, {len(out_games)} games {dict(by_season)}",
-          flush=True)
+def main():
+    data = download()
+    records = build_records(data)
+    names, X, prob, shap_vals, card = train_and_test(records)
+    app_feed(records, names, X, prob, shap_vals, card,
+             data[f"out{CURRENT}"]["report_time"])
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()
