@@ -9,6 +9,18 @@ The point is not to beat the market. It is to measure how much of a
 result the schedule can explain on its own, and to say so honestly
 when the answer is "not much".
 
+## The paper
+
+[What a back-to-back costs an NBA team](paper/paper.pdf) — schedule,
+travel and injuries over nine seasons, and what they add to a
+forecast. Playing the night after a game cost 2.5 points, 1.8 with
+absences, form and workload held equal. Travel had no clear cost.
+Long injuries were about as common on back-to-backs as on other
+nights; a short absence in the previous four weeks was the clearer
+warning. The scripts, tables and figures behind every number are
+in [`paper/`](paper/), and `paper/check.py` compares 470 printed
+numbers with the calculated ones.
+
 ## Where the predictions show
 
 In the main app, [NBA Schedule Density](https://josedv82.github.io/NBA-Game-Density-App/web/):
