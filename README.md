@@ -16,8 +16,7 @@ the Game screen's Win chance card (each team's next game and games
 already played, never a later game) with the 12 largest SHAP arrows,
 highest first, and League, Model for the track record and calibration.
 This repo's old search site is gone; its address forwards to League,
-Model. Games today and tomorrow use the newest injury report (players
-listed Out only). One naming trap: this model's Elo carries over from
+Model. One naming trap: this model's Elo carries over from
 last season, while the Elo in the
 app's Game comparison restarts at 1500 every season, so the arrows say
 "Home Elo (model)" and "Away Elo (model)" and the numbers differ,
@@ -28,19 +27,35 @@ typically by about 80 points. Both are right.
 The main app reads three small files from `docs/app/`:
 `win-chance-2025.json`, `win-chance-2026.json` and `model-card.json`.
 Each season file holds played games and each team's next game only, with
-the home team's win chance, whether the injury report was used, and the
-12 largest SHAP contributions. Once a game starts, its prediction is
-frozen and never rewritten. All-Star and exhibition games are left out.
+the home team's win chance, whether both teams had filed their injury
+report, and the 12 largest SHAP contributions. Once a game starts, its
+prediction is frozen and never rewritten. All-Star and exhibition games
+are left out.
 
 ```bash
 pip install -r requirements-app.txt
-python generate_predictions.py --fresh --app-only  # current season again, app files only
-python check_feed.py                               # stops if the feed looks wrong
+python generate_predictions.py --fresh  # current season again
+python check_feed.py                    # stops if the files look wrong
 ```
 
-A scheduled workflow (`.github/workflows/win-chance.yml`, added separately
-because the GitHub App cannot push workflow files) runs this three times
-a day from October to April, commits `docs/app/` and publishes the site. Pages must use GitHub Actions as its source for those updates to go
+This model is close to the one in Results, with its own small set of
+inputs. It has 250 trees, and every season is predicted by a model that
+has only seen the seasons before it. Six seasons that way, 2020-21 to
+2025-26: it picked the winner in 66% of 7,776 games. Always picking the
+team with the higher Elo gets 63%, always the home team 55%.
+
+Who is out comes from `/v1/injuries` of
+[airball_api](https://github.com/josedv82/airball_api): the last version
+of the NBA's report for each game, so a player who was questionable in
+the morning and played at night does not count as out. When a team has
+not filed yet, the model takes the list of its last game. Tested on the
+same games, that is better than assuming a usual number of absences (log
+loss 0.628 against 0.636; with the game's own report it is 0.623).
+
+A scheduled workflow (`.github/workflows/win-chance.yml`) runs this seven
+times a day from October to June, more often towards tip-off because
+teams keep changing the report, commits `docs/app/` and publishes the
+site. Pages must use GitHub Actions as its source for those updates to go
 live, because a push made by a workflow does not rebuild a branch site.
 
 ## Data
@@ -309,7 +324,8 @@ shipped as a feature. Detail in
 ## Status
 
 Pipeline rebuilt on airball 2.0.0 and run end to end on real data
-(December 2026, results above, `results.json`). The old notebook
+(December 2026, results above, `results.json`). The app's model reads
+the injury reports of airball_api 0.4.0. The old notebook
 (`NBA_Schedule_xgboost.ipynb`, h2o, frozen Dropbox data, random
 split) and `Airball_Download.Rmd` are kept for reference and marked
 superseded; do not use their numbers.

@@ -1,11 +1,10 @@
-"""Stop the update if the feed for the main app looks wrong."""
+"""Stop the update if the files for the main app look wrong."""
 import json
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from generate_predictions import APP_SEASONS, NICKNAME_TO_TRI, NOW, TODAY
+from generate_predictions import APP_SEASONS, NOW, TEAMS, TODAY
 
-TEAMS = set(NICKNAME_TO_TRI.values())
 bad = []
 for season in APP_SEASONS:
     feed = json.load(open(f"docs/app/win-chance-{season}.json"))
@@ -22,15 +21,24 @@ for season in APP_SEASONS:
         push = [x[2] for x in g["x"]]
         if len(push) != 12 or push != sorted(push, reverse=True):
             bad.append(f"{g['id']}: arrows missing or out of order")
-ahead = [g for g in games if g["d"] > (TODAY + timedelta(days=1)).isoformat()]
-near = [g for g in games
-        if TODAY.isoformat() <= g["d"] <= (TODAY + timedelta(days=1)).isoformat()]
-if len(near) + len(ahead) > 60:
+soon = (TODAY + timedelta(days=1)).isoformat()
+near = [g for g in games if TODAY.isoformat() <= g["d"] <= soon]
+if len(near) + sum(g["d"] > soon for g in games) > 60:
     bad.append("more than the next games are in the file")
-if near and not all(g["r"] for g in near):
-    print("warning: no fresh injury report for the next games")
+
 card = json.load(open("docs/app/model-card.json"))
-if card["last_season"]["right"] < 0.60:
-    bad.append(f"last season only {card['last_season']['right']:.0%} right")
-print("\n".join(bad) or f"feed is fine, {len(near)} games today and tomorrow")
+if len(card["seasons"]) < 6 or card["all"]["right"] < 0.62:
+    bad.append(f"only {card['all']['right']:.0%} right in {len(card['seasons'])} seasons")
+if card["all"]["right"] < card["all"]["stronger"]:
+    bad.append("picking the stronger team is better than the model")
+
+# Not an error: the app shows the age of the report.
+age = NOW - datetime.fromisoformat(feed["report"].replace("Z", "+00:00"))
+today = [g for g in near if g["d"] == TODAY.isoformat()]
+if today and age > timedelta(hours=12):
+    print(f"warning: the newest injury report is {age.total_seconds() / 3600:.0f} hours old")
+waiting = [f"{g['a']} at {g['h']}" for g in today if not g["r"]]
+if waiting:
+    print("warning: no injury report yet for " + ", ".join(waiting))
+print("\n".join(bad) or f"files are fine, {len(near)} games today and tomorrow")
 sys.exit(1 if bad else 0)
