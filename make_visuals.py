@@ -97,7 +97,7 @@ from feature_names import display_name
 GROUPS = {
     "elo_diff": "form", "elo_home": "form",
     "out_mpg_diff": "injury", "away_out_mpg": "injury",
-    "home_out_mpg": "injury",
+    "home_out_mpg": "injury", "key_out_diff": "injury",
     "opp_win_pct_before": "form", "win_pct_before": "form",
     "streak_before": "form", "opp_streak_before": "form",
 }
