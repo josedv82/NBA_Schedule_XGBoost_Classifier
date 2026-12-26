@@ -1,66 +1,112 @@
 {
- "made": "2026-12-26T02:36:17Z",
- "train": "2018-19 to 2024-25",
- "last_season": {
-  "label": "2025-26",
-  "games": 1316,
-  "right": 0.691,
-  "home": 0.555
+ "made": "2026-12-26T05:59:46Z",
+ "train": "2018-19 to 2025-26",
+ "all": {
+  "label": "2020-21 to 2025-26",
+  "games": 7776,
+  "right": 0.655,
+  "stronger": 0.625,
+  "home": 0.554
  },
- "this_season": {
-  "label": "2026-27",
-  "games": 453,
-  "right": 0.642,
-  "home": 0.503
- },
- "calibration": [
+ "seasons": [
   {
-   "said": 0.23,
-   "was": 0.194,
-   "games": 165
+   "label": "2020-21",
+   "games": 1171,
+   "right": 0.625,
+   "stronger": 0.595,
+   "home": 0.547
   },
   {
-   "said": 0.353,
-   "was": 0.311,
-   "games": 164
+   "label": "2021-22",
+   "games": 1323,
+   "right": 0.646,
+   "stronger": 0.615,
+   "home": 0.548
+  },
+  {
+   "label": "2022-23",
+   "games": 1320,
+   "right": 0.645,
+   "stronger": 0.608,
+   "home": 0.581
+  },
+  {
+   "label": "2023-24",
+   "games": 1319,
+   "right": 0.664,
+   "stronger": 0.639,
+   "home": 0.547
+  },
+  {
+   "label": "2024-25",
+   "games": 1321,
+   "right": 0.656,
+   "stronger": 0.653,
+   "home": 0.545
+  },
+  {
+   "label": "2025-26",
+   "games": 1322,
+   "right": 0.691,
+   "stronger": 0.636,
+   "home": 0.555
+  }
+ ],
+ "calibration": [
+  {
+   "said": 0.246,
+   "was": 0.23,
+   "games": 662
+  },
+  {
+   "said": 0.352,
+   "was": 0.342,
+   "games": 974
   },
   {
    "said": 0.45,
-   "was": 0.456,
-   "games": 195
+   "was": 0.451,
+   "games": 1224
   },
   {
-   "said": 0.551,
-   "was": 0.613,
-   "games": 238
+   "said": 0.552,
+   "was": 0.563,
+   "games": 1470
   },
   {
    "said": 0.65,
-   "was": 0.654,
-   "games": 217
+   "was": 0.637,
+   "games": 1627
   },
   {
-   "said": 0.793,
-   "was": 0.801,
-   "games": 337
+   "said": 0.774,
+   "was": 0.774,
+   "games": 1819
   }
  ],
  "versions": [
   {
    "name": "Schedule only",
-   "auc": 0.523
+   "auc": 0.542
   },
   {
    "name": "Team strength only",
-   "auc": 0.724
+   "auc": 0.683
   },
   {
    "name": "Strength and schedule",
-   "auc": 0.723
+   "auc": 0.685
   },
   {
    "name": "Everything, with who is out",
-   "auc": 0.745
+   "auc": 0.7
   }
- ]
+ ],
+ "this_season": {
+  "label": "2026-27",
+  "games": 453,
+  "right": 0.653,
+  "stronger": 0.623,
+  "home": 0.503
+ }
 }
