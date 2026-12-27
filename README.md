@@ -57,6 +57,19 @@ the 12 that moved that game most. The file has the games played and each team's
 next one. A prediction stays as it was once the game starts. If a team has not
 sent its injury report yet, the model uses the list from its last game.
 
+## One model
+
+The trained model is saved here, one file per season:
+[`docs/app/model-2026.json`](docs/app/model-2026.json). The app, the glasses app
+and the scrolling page all use it. It is trained once, on the seasons before, and
+then only read.
+
+`steps-2026.json` has the same 250 small trees as plain numbers, and the 45
+inputs of every game. The app uses it for the
+[Step by step](https://josedv82.github.io/NBA-Game-Density-App/web/?view=game&win=steps)
+chart. The format is described in `read_trees` and `save_steps` in
+`generate_predictions.py`.
+
 ## Run it
 
 The predictions in the app:
