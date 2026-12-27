@@ -17,8 +17,6 @@ Each season is predicted by a model that has only seen the seasons before it.
 Numbers of 25 December 2026. They are kept up to date in the app, under
 [League, Model](https://josedv82.github.io/NBA-Game-Density-App/web/?view=league&tab=model).
 
-The full study, with every test, is in [RESULTS.md](RESULTS.md).
-
 ## Use the predictions
 
 One file per season, updated seven times a day from October to June:
@@ -72,22 +70,10 @@ chart. The format is described in `read_trees` and `save_steps` in
 
 ## Run it
 
-The predictions in the app:
-
 ```sh
 pip install -r requirements-app.txt
 python generate_predictions.py --fresh
 python check_feed.py
-```
-
-The study:
-
-```sh
-Rscript prepare_data.R        # schedule and results, needs airball and hoopR
-pip install -r requirements.txt matplotlib
-python prepare_injuries.py    # who was out
-python train_model.py         # trains and tests, writes results.json
-python make_visuals.py        # the charts
 ```
 
 ## What it can't do
@@ -99,10 +85,7 @@ python make_visuals.py        # the charts
 
 ## More
 
-- [RESULTS.md](RESULTS.md): how it was tested and what each piece adds
-- [VARIABLES.md](VARIABLES.md): every variable in plain words
-- [INJURY_FEASIBILITY.md](INJURY_FEASIBILITY.md): can the schedule predict
-  injuries? Not well enough
+- [VARIABLES.md](VARIABLES.md): the 45 inputs in plain words
 - `NBA_Schedule_xgboost.ipynb` and `Airball_Download.Rmd` are the old 2021
   version. Don't use their numbers
 

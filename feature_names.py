@@ -1,57 +1,14 @@
-"""Plain display names for model features.
+"""Plain names for the 45 inputs of the model.
 
-Code and data columns keep their original names everywhere; this
-module is only for labels a reader sees (site force plot, SHAP
-beeswarm, feature importance, README force plot). The site carries
-the same mapping in JavaScript (FEATURE_NAMES in index.html and
-docs/index.html); keep the two in step.
-
-Two feature sets are covered: the model in train_model.py /
-results.json (home-team view) and the site model in
-generate_predictions.py (home, away and difference versions).
-Differences are home minus away unless the meaning says otherwise.
+The code and the data keep the short names. These are the labels people see in
+the app, in the win-chance files and in VARIABLES.md. A difference is home minus
+away unless the meaning says otherwise.
 """
 
 DISPLAY_NAMES = {
-    # --- strength and form (train_model.py) ---
-    "elo_diff": "Elo difference",
     "elo_home": "Home Elo (model)",
-    "win_pct_before": "Win % before",
-    "opp_win_pct_before": "Opponent win % before",
-    "streak_before": "Streak before",
-    "opp_streak_before": "Opponent streak before",
-    # --- availability (train_model.py) ---
-    "out_mpg_diff": "Minutes out, difference",
-    "key_out_diff": "Key players out, difference",
-    "home_out_mpg": "Home minutes out",
-    "away_out_mpg": "Away minutes out",
-    # --- schedule (train_model.py) ---
-    "Rest": "Rest (days)",
     "rest_advantage_days": "Rest advantage (days)",
-    "hours_since_prev_tipoff": "Hours since previous tip-off",
-    "Distance_km": "Travel into game (km)",
-    "travel_advantage_km": "Travel advantage (km)",
-    "Shift (hrs)": "Time-zone shift (hrs)",
     "tz_advantage_hours": "Time-zone advantage (hrs)",
-    "games_in_prev_7d_incl": "Games, previous 7d",
-    "games_in_prev_14d_incl": "Games, previous 14d",
-    "back_to_backs_in_prev_14d": "Back-to-backs, previous 14d",
-    "is_back_to_back": "Back-to-back",
-    "is_three_in_four": "3-in-4",
-    "is_four_in_six": "4-in-6",
-    "cumulative_travel_km_7d": "Travel, previous 7d (km)",
-    "cumulative_travel_km_14d": "Travel, previous 14d (km)",
-    "venue_elevation_m": "Venue elevation (m)",
-    "elevation_change_m": "Elevation change (m)",
-    "is_high_altitude_venue": "High-altitude venue",
-    # --- interactions (train_model.py) ---
-    "rest_deficit_x_travel": "Rest deficit x travel",
-    "eastward_shift": "Eastward shift (hrs)",
-    "westward_shift": "Westward shift (hrs)",
-    "altitude_x_rest_deficit": "Altitude x rest deficit",
-    "density_x_travel": "Density x travel",
-    "b2b_x_travel": "Back-to-back x travel",
-    # --- site model (generate_predictions.py) ---
     "rest_days_home": "Home rest (days)",
     "rest_days_away": "Away rest (days)",
     "back_to_back_home": "Home back-to-back",
@@ -97,40 +54,9 @@ DISPLAY_NAMES = {
 }
 
 MEANINGS = {
-    "elo_diff": "Home Elo plus home advantage, minus away Elo, before tip-off.",
     "elo_home": "Home team's Elo rating before tip-off. This is the model's Elo: it carries over from last season, while the Elo in the app's comparison restarts at 1500 every season, so the two numbers differ, typically by about 80 points. Both are right; they are not the same rating.",
-    "win_pct_before": "Home team's win percentage this season, before this game.",
-    "opp_win_pct_before": "Away team's win percentage this season, before this game.",
-    "streak_before": "Home team's streak: positive is wins in a row, negative losses.",
-    "opp_streak_before": "Away team's streak, same sign rule.",
-    "out_mpg_diff": "Away minutes unavailable minus home; positive favours the home team.",
-    "key_out_diff": "Largest single absence, away minus home, minutes-weighted.",
-    "home_out_mpg": "Usual minutes of home players listed unavailable, weighted by status.",
-    "away_out_mpg": "Same, for the away team.",
-    "Rest": "Home team's calendar days off before this game; 0 is a back-to-back.",
     "rest_advantage_days": "Home rest days minus away rest days.",
-    "hours_since_prev_tipoff": "Hours since the home team's previous tip-off.",
-    "Distance_km": "Home team's travel from its previous venue to this one.",
-    "travel_advantage_km": "Away travel into the game minus home travel; positive means the away team travelled further.",
-    "Shift (hrs)": "Home team's signed time-zone shift since its previous game; positive is eastward.",
     "tz_advantage_hours": "Time-zone shift advantage relative to the opponent, in hours.",
-    "games_in_prev_7d_incl": "Home games in the previous 7 days, this game included.",
-    "games_in_prev_14d_incl": "Home games in the previous 14 days, this game included.",
-    "back_to_backs_in_prev_14d": "Home back-to-backs in the previous 14 days.",
-    "is_back_to_back": "1 if the home team played yesterday.",
-    "is_three_in_four": "1 if this is the home team's third game in four days.",
-    "is_four_in_six": "1 if this is the home team's fourth game in six days.",
-    "cumulative_travel_km_7d": "Home travel over the previous 7 days.",
-    "cumulative_travel_km_14d": "Home travel over the previous 14 days.",
-    "venue_elevation_m": "Elevation of the arena.",
-    "elevation_change_m": "Change in elevation from the home team's previous venue.",
-    "is_high_altitude_venue": "1 if the venue is at high altitude (Denver, Utah).",
-    "rest_deficit_x_travel": "Rest disadvantage (only when negative) multiplied by travel into the game.",
-    "eastward_shift": "Eastward part of the home time-zone shift, else 0.",
-    "westward_shift": "Westward part of the home time-zone shift, else 0.",
-    "altitude_x_rest_deficit": "Venue elevation multiplied by rest disadvantage.",
-    "density_x_travel": "Games in the previous 7 days multiplied by travel in that week.",
-    "b2b_x_travel": "Travel into the game, counted only on a back-to-back.",
     "rest_days_home": "Home team's calendar days off before this game.",
     "rest_days_away": "Away team's calendar days off before this game.",
     "back_to_back_home": "1 if the home team played yesterday.",
