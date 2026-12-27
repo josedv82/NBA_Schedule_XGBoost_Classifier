@@ -3,7 +3,8 @@ import json
 import sys
 from datetime import datetime, timedelta
 
-from generate_predictions import APP_SEASONS, NOW, TEAMS, TODAY
+from generate_predictions import (APP_SEASONS, MODEL, NOW, TEAMS, TODAY,
+                                  last_step)
 
 bad = []
 for season in APP_SEASONS:
@@ -21,6 +22,20 @@ for season in APP_SEASONS:
         push = [x[2] for x in g["x"]]
         if len(push) != 12 or push != sorted(push, reverse=True):
             bad.append(f"{g['id']}: arrows missing or out of order")
+    # The chart on the Game page must end at the win chance above it.
+    steps = json.load(open(f"docs/app/steps-{season}.json"))
+    if any(len(m["trees"]) != MODEL["n_estimators"] for m in steps["models"]):
+        bad.append(f"{season}: a model with the wrong number of steps")
+    chance = {g["id"]: g["p"] for g in games}
+    for game, (which, values) in steps["games"].items():
+        if len(values) != len(feed["factors"]):
+            bad.append(f"{game}: {len(values)} inputs")
+        elif abs(last_step(steps["models"][which], values)
+                 - chance.get(game, 9)) > 0.002:
+            bad.append(f"{game}: the steps do not end at its win chance")
+    if len(steps["games"]) < 0.9 * len(games):
+        print(f"warning: {season} has steps for only {len(steps['games'])} "
+              f"of {len(games)} games")
 soon = (TODAY + timedelta(days=1)).isoformat()
 near = [g for g in games if TODAY.isoformat() <= g["d"] <= soon]
 if len(near) + sum(g["d"] > soon for g in games) > 60:
