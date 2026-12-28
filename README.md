@@ -4,14 +4,14 @@ The home team's chance of winning, from what is known before tip-off: how good
 both teams are, their schedule, who is out, and how good the players who are left
 are. No betting lines and no tracking data.
 
-<p><img src="images/win-chance.png" width="720" alt="Win chance card. Denver 57 percent, Golden State 43 percent, with arrows for the five things that moved the prediction most." /></p>
+<p><img src="images/win-chance.PNG" width="720" alt="Win chance card. Denver 57 percent, Golden State 43 percent, with arrows for the five things that moved the prediction most." /></p>
 
 It started with one question: how much does the schedule decide who wins? On
 its own, very little.
 
 ## How good is it?
 
-<p><img src="images/track-record.png" width="820" alt="The model picked the winner in 66 percent of 7,776 games. Always picking the stronger team gets 63 percent. When it says 65 percent, the home team wins 65 percent of the time." /></p>
+<p><img src="images/track-record.PNG" width="820" alt="The model picked the winner in 66 percent of 7,776 games. Always picking the stronger team gets 63 percent. When it says 65 percent, the home team wins 65 percent of the time." /></p>
 
 Each season is predicted by a model that has only seen the seasons before it.
 Numbers of 25 December 2026. They are kept up to date in the app, under
