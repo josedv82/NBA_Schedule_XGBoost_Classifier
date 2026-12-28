@@ -72,7 +72,9 @@ CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 FEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "app")
 SEASONS = list(range(2018, 2027))          # 2018-19 .. 2026-27
 FIRST_TESTED = 2020     # the first season with two seasons before it
-VERSION = 2     # of the model. Files made by another one are worked out again.
+VERSION = 2     # of the model. Files made by another one are worked out
+                # again, except this season's started games: they keep the
+                # numbers they were shown with, from the older model.
 MODEL = dict(max_depth=2, learning_rate=0.01, n_estimators=250,
              eval_metric="logloss", tree_method="hist", random_state=42)
 # Without a first estimate the trees need bigger steps. Only used to compare
@@ -704,15 +706,28 @@ def app_feed(records, values, names, X, prob, shap_vals, steps, card, report_tim
     shown = []
     for season in APP_SEASONS:
         path = os.path.join(FEED, f"win-chance-{season}.json")
-        before = {}
+        before, frozen = {}, {}
         if os.path.exists(path):
             with open(path) as fh:
                 last = json.load(fh)
-            # A file made by another version of the model: its played games
-            # are worked out once more, by a model that has only seen the
-            # seasons before.
+            # A file made by another version of the model: past seasons are
+            # worked out once more, by a model that has only seen the
+            # seasons before. This season's started games are not: they
+            # keep the numbers they were shown with before tip-off, from
+            # the older model. Only future games get the new model.
             if last.get("version") == VERSION:
                 before = {g["id"]: g for g in last["games"]}
+            elif season == CURRENT:
+                # The arrows point into the old file's list of factors, so
+                # point them at the same factors in this run's list. An
+                # arrow whose factor no longer exists is dropped, and
+                # check_feed then stops the run rather than mislabel it.
+                at = {DISPLAY_NAMES[n]: j for j, n in enumerate(names)}
+                for g in last["games"]:
+                    g = {**g, "x": [[at[last["factors"][j][0]], v, push]
+                                     for j, v, push in g["x"]
+                                     if last["factors"][j][0] in at]}
+                    frozen[g["id"]] = g
         # A finished season does not change, so its files are written once.
         if season < CURRENT and before and os.path.exists(
                 os.path.join(FEED, f"steps-{season}.json")) and all(
@@ -727,11 +742,15 @@ def app_feed(records, values, names, X, prob, shap_vals, steps, card, report_tim
                 round(float(steps["start"][i]), 5),
                 [round(float(v), 4) for v in steps["moves"][i]],
                 [round(float(v), 4) for v in steps["topics"][i]]]
-            old = before.get(r["game_id"])
+            old = before.get(r["game_id"]) or frozen.get(r["game_id"])
             if old and started(r):
                 g = old                 # frozen at tip-off, never rewritten
-            elif r["played"] or (not started(r) and str(r["tipoff"]) in
-                                 (upcoming[r["home"]], upcoming[r["away"]])):
+            elif r["played"] or started(r) or str(r["tipoff"]) in (
+                    upcoming.get(r["home"]), upcoming.get(r["away"])):
+                # A started game with no frozen numbers (its score has not
+                # reached the cache yet, or it was never a next game) is
+                # worked out now rather than dropped: a missing game on
+                # the Game page is worse than a late number.
                 sv = shap_vals[i]
                 top = sorted(np.argsort(-np.abs(sv))[:12], key=lambda j: -sv[j])
                 g = {"id": r["game_id"], "d": r["date"], "h": r["home"],

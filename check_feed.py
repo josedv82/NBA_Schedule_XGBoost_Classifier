@@ -3,8 +3,8 @@ import json
 import sys
 from datetime import datetime, timedelta
 
-from generate_predictions import (APP_SEASONS, MODEL, NOW, TEAMS, TODAY,
-                                  last_step)
+from generate_predictions import (APP_SEASONS, CURRENT, MODEL, NOW, TEAMS,
+                                  TODAY, last_step)
 from players import strength
 
 bad = []
@@ -52,6 +52,32 @@ for game, sides in players["games"].items():
                                sides["low"])
     if abs(power["home"] - power["away"] - values[-1]) > 0.02:
         bad.append(f"{game}: the players do not add up to the lineup difference")
+# Yesterday's games, and any other game that has started in the last three
+# days, must be in the file. A version change once dropped a whole day's
+# slate because the scores had not reached the cache yet, and nothing
+# noticed. The schedule the run just downloaded is in .cache.
+try:
+    with open(f".cache/sched_{CURRENT}.json") as fh:
+        rows = json.load(fh)["data"]["games"]
+except (OSError, KeyError):
+    rows = []
+    print("warning: no cached schedule, started games not checked")
+pairs = {}
+for row in rows:
+    if (row.get("season_phase") or "").lower() in ("preseason", "pre-season"):
+        continue
+    pairs.setdefault(row["game_id"], []).append(row)
+have = {g["id"] for g in games}
+for game, pair in pairs.items():
+    if len(pair) != 2 or not {r["team"] for r in pair} <= TEAMS:
+        continue
+    day = pair[0]["game_date_local"]
+    tipoff = pair[0].get("tipoff_utc") or day
+    if (TODAY - timedelta(days=3)).isoformat() <= day <= TODAY.isoformat() \
+            and str(tipoff)[:16] <= NOW.strftime("%Y-%m-%dT%H:%M") \
+            and game not in have:
+        bad.append(f"{game}: started on {day} but missing from the file")
+
 soon = (TODAY + timedelta(days=1)).isoformat()
 near = [g for g in games if TODAY.isoformat() <= g["d"] <= soon]
 if len(near) + sum(g["d"] > soon for g in games) > 60:
