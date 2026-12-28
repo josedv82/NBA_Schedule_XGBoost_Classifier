@@ -51,6 +51,7 @@ DISPLAY_NAMES = {
     "elo_diff_x_injury_adv": "Elo difference x availability advantage",
     "rest_adv_x_travel_adv": "Rest advantage x travel advantage",
     "win_pct_diff_x_streak_diff": "Win % difference x streak difference",
+    "lineup_diff": "Players available, difference (points)",
 }
 
 MEANINGS = {
@@ -99,6 +100,7 @@ MEANINGS = {
     "elo_diff_x_injury_adv": "Elo difference multiplied by availability advantage.",
     "rest_adv_x_travel_adv": "Rest advantage multiplied by travel advantage.",
     "win_pct_diff_x_streak_diff": "Win % difference multiplied by streak difference.",
+    "lineup_diff": "How good the available players are, home minus away, in points a game. Built from each player's box scores and from how his team's games went.",
 }
 
 

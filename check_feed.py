@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from generate_predictions import (APP_SEASONS, MODEL, NOW, TEAMS, TODAY,
                                   last_step)
+from players import strength
 
 bad = []
 for season in APP_SEASONS:
@@ -27,15 +28,30 @@ for season in APP_SEASONS:
     if any(len(m["trees"]) != MODEL["n_estimators"] for m in steps["models"]):
         bad.append(f"{season}: a model with the wrong number of steps")
     chance = {g["id"]: g["p"] for g in games}
-    for game, (which, values) in steps["games"].items():
+    for game, (which, values, start, moves, topics) in steps["games"].items():
+        model = steps["models"][which]
         if len(values) != len(feed["factors"]):
             bad.append(f"{game}: {len(values)} inputs")
-        elif abs(last_step(steps["models"][which], values)
-                 - chance.get(game, 9)) > 0.002:
+        elif abs(last_step(model, values, start) - chance.get(game, 9)) > 0.002:
             bad.append(f"{game}: the steps do not end at its win chance")
+        if abs(model["start"] + sum(moves) - start) > 0.002 or len(topics) != 7:
+            bad.append(f"{game}: the big moves do not add up")
     if len(steps["games"]) < 0.9 * len(games):
         print(f"warning: {season} has steps for only {len(steps['games'])} "
               f"of {len(games)} games")
+# What if: with nobody changed, the lineups must give the win chance above it.
+players = json.load(open(f"docs/app/players-{max(APP_SEASONS)}.json"))
+for game, sides in players["games"].items():
+    which, values, start, _, _ = steps["games"][game]
+    power = {}
+    for side in ("home", "away"):
+        rows = sides[side]
+        if len(rows) < 8 or any(not 40 <= r[3] <= r[2] <= r[4] <= 99 for r in rows):
+            bad.append(f"{game}: {side} players or scores look wrong")
+        power[side] = strength([{"weight": r[6], "value": r[7], "out": r[8]} for r in rows],
+                               sides["low"])
+    if abs(power["home"] - power["away"] - values[-1]) > 0.02:
+        bad.append(f"{game}: the players do not add up to the lineup difference")
 soon = (TODAY + timedelta(days=1)).isoformat()
 near = [g for g in games if TODAY.isoformat() <= g["d"] <= soon]
 if len(near) + sum(g["d"] > soon for g in games) > 60:

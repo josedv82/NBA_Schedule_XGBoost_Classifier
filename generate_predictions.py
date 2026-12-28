@@ -2,10 +2,15 @@
 """Win chance for every NBA game, for the main app.
 
 Model
-  inputs     schedule, team strength and form, who is out: 45 numbers
+  inputs     schedule, team strength and form, who is out, and how good the
+             available players are: 46 numbers
   Elo        K=10, home court +40 in the expectation, pregame ratings,
              carried across seasons without regression
-  XGBoost    max_depth=2, learning_rate=0.03, 250 trees
+  players    how good each player is, see players.py
+  1. a first estimate, a logistic regression on four things: team strength
+     (Elo), the players available, the scoring margins and back-to-backs
+  2. XGBoost, max_depth=2, learning_rate=0.01, 250 trees: small corrections
+     to the first estimate, from the other 45 inputs
   training   a season is predicted by a model that has only seen the
              seasons before it. The current season uses everything
              from 2018-19 to last season.
@@ -32,8 +37,10 @@ only, so coming games have the form of each team's last played game.
 Output, in docs/app/:
   win-chance-<season>.json   played games plus each team's next game only.
                              A prediction is frozen at tip-off.
-  steps-<season>.json        the model's trees and each game's inputs, for the
-                             Step by step chart on the app's Game page
+  steps-<season>.json        the model's trees and each game's inputs, for
+                             Step by step and What if on the app's Game page
+  players-<season>.json      the players of each team's next game with their
+                             scores and usual minutes, for What if
   model-card.json            the track record, for the app's Model page
   model-<season>.json        the trained model, see above
 --fresh downloads the current season again; past seasons stay in .cache/.
@@ -51,19 +58,26 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import numpy as np
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, roc_auc_score
+from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 import shap
 
 from feature_names import DISPLAY_NAMES, MEANINGS
+from players import SAMPLES, Players, score, week
 
 BASE = "https://airball-api.onrender.com"
 CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache")
 FEED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs", "app")
 SEASONS = list(range(2018, 2027))          # 2018-19 .. 2026-27
 FIRST_TESTED = 2020     # the first season with two seasons before it
-MODEL = dict(max_depth=2, learning_rate=0.03, n_estimators=250,
+VERSION = 2     # of the model. Files made by another one are worked out again.
+MODEL = dict(max_depth=2, learning_rate=0.01, n_estimators=250,
              eval_metric="logloss", tree_method="hist", random_state=42)
+# Without a first estimate the trees need bigger steps. Only used to compare
+# versions of the model on the Model page.
+TREES_ONLY = {**MODEL, "learning_rate": 0.03}
 ELO_K, ELO_HOME, ELO_START = 10.0, 40.0, 1500.0
 
 CURRENT = max(SEASONS)
@@ -80,6 +94,7 @@ STRENGTH = {"win_pct_before_home", "win_pct_before_away", "win_pct_diff",
             "streak_home", "streak_away", "streak_diff",
             "last10_win_pct_diff", "margin_per_game_diff", "elo_home",
             "elo_away", "elo_diff_home_adj", "win_pct_diff_x_streak_diff"}
+PLAYERS = {"lineup_diff"}
 FLAGS = {"back_to_back_home", "back_to_back_away", "three_in_four_home",
          "three_in_four_away", "four_in_six_home", "four_in_six_away",
          "high_altitude_venue", "neutral_site"}      # shown as yes or no
@@ -94,6 +109,26 @@ SCHEDULE = {"rest_advantage_days", "rest_days_home", "rest_days_away",
             "elevation_change_home_1000m", "elevation_change_away_1000m",
             "high_altitude_venue", "neutral_site", "elo_diff_x_rest_adv",
             "win_pct_diff_x_rest_adv", "rest_adv_x_travel_adv"}
+
+# What the 250 small steps looked at, for one sentence under Step by step.
+# Every input except lineup_diff is in one topic. The app has the same order.
+TOPICS = (
+    OUT_FEATS,                                          # missing minutes
+    {"rest_advantage_days", "rest_days_home", "rest_days_away",
+     "back_to_back_home", "back_to_back_away",
+     "elo_diff_x_rest_adv", "win_pct_diff_x_rest_adv"},  # rest
+    {"travel_1000km_home", "travel_1000km_away", "travel_advantage_1000km",
+     "tz_change_home", "tz_change_away", "tz_advantage_hours",
+     "cum_travel_7d_diff_1000km", "cum_travel_14d_diff_1000km",
+     "rest_adv_x_travel_adv"},                          # travel
+    {"games_prev7_diff", "games_prev14_diff", "b2b_prev14_diff",
+     "three_in_four_home", "three_in_four_away",
+     "four_in_six_home", "four_in_six_away"},           # recent games
+    STRENGTH - {"elo_home", "elo_away", "elo_diff_home_adj"},   # past results
+    {"elo_home", "elo_away", "elo_diff_home_adj"},      # team strength
+    {"venue_elevation_1000m", "elevation_change_home_1000m",
+     "elevation_change_away_1000m", "high_altitude_venue",
+     "neutral_site"})                                   # the arena
 
 TEAMS = set("""ATL BKN BOS CHA CHI CLE DAL DEN DET GSW HOU IND LAC LAL MEM
 MIA MIL MIN NOP NYK OKC ORL PHI PHX POR SAC SAS TOR UTA WAS""".split())
@@ -184,13 +219,17 @@ class Absences:
             or [m for _, m in self.minutes.get((season - 1, player), [])]
         return float(np.mean(before)) if before else None
 
+    def listed(self, season, team, day):
+        """(players out, whether the team has filed). Until a team has filed,
+        the list of its last game."""
+        if (team, day) in self.lists:
+            return self.lists[team, day], True
+        earlier = [d for d in self.dates[season, team] if d < day]
+        return (self.lists[team, earlier[-1]] if earlier else []), False
+
     def of(self, season, team, day):
         """(minutes a game missing, players out, whether the team has filed)"""
-        filed = (team, day) in self.lists
-        out = self.lists.get((team, day))
-        if not filed:                        # the list of the last game before it
-            earlier = [d for d in self.dates[season, team] if d < day]
-            out = self.lists[team, earlier[-1]] if earlier else []
+        out, filed = self.listed(season, team, day)
         usual = [self.usual(season, p, day) for p in out]
         return sum(m for m in usual if m is not None), float(len(out)), filed
 
@@ -227,6 +266,7 @@ def build_records(data):
         print(f"  {s}: {len(gs)} games, {played} played", flush=True)
 
     out = Absences(data)
+    values = Players(data, SEASONS, TEAMS, out)
     # ---- form, Elo and inputs, game by game ----------------------------------
     elo = defaultdict(lambda: ELO_START)
     form = {}  # (season, tri) -> dict(wins, games, streak, results[], margin_sum)
@@ -257,6 +297,11 @@ def build_records(data):
         elo_diff = elo_h + ELO_HOME - elo_a
         h_out, h_out_n, h_filed = out.of(s, home, g["date"])
         a_out, a_out_n, a_filed = out.of(s, away, g["date"])
+
+        values.update(g["date"], TODAY.isoformat() if s == CURRENT and not played else None)
+        lineups = {"home": values.lineup(s, home, g["date"]),
+                   "away": values.lineup(s, away, g["date"])}
+        known = lineups["home"] and lineups["away"]
 
         rest_adv = num(hr.get("rest_advantage_days"))
         travel_adv = num(hr.get("travel_advantage_km")) / 1000.0
@@ -318,6 +363,10 @@ def build_records(data):
             "elo_diff_x_injury_adv": elo_diff / 100.0 * injury_adv / 10.0,
             "rest_adv_x_travel_adv": rest_adv * travel_adv,
             "win_pct_diff_x_streak_diff": wp_diff * (h_streak - a_streak),
+            # HOW GOOD THE AVAILABLE PLAYERS ARE. Always the last input: the
+            # trees do not use it, only the first estimate does.
+            "lineup_diff": lineups["home"]["strength"] - lineups["away"]["strength"]
+                           if known else math.nan,
         }
         records.append({
             "date": g["date"], "season": s, "home": home, "away": away,
@@ -325,6 +374,7 @@ def build_records(data):
             "report": h_filed and a_filed, "played": played,
             "home_win": (1 if hs > as_ else 0) if played else None,
             "feats": feats,
+            "lineups": lineups if known and not played else None,
         })
 
         if played:  # update state only after featurising (no leakage)
@@ -343,40 +393,70 @@ def build_records(data):
             elo[home] += delta
             elo[away] -= delta
 
-    return records
+    return records, values
 
 
-def season_model(season, X, y):
-    """The model of one season. It is trained once, on the seasons before it
-    (X, y), and saved. After that the saved one is used. To train it again,
-    for example after changing MODEL or the inputs, delete the files; a file
-    with another number of trees or inputs is replaced by itself."""
+def first_inputs(X, names):
+    """What the first estimate looks at. Each column is one big move of Step
+    by step, except the third: it belongs to the players, and says whether
+    the lineups are known yet. At the start of a season they are not."""
+    def col(n):
+        return np.nan_to_num(X[:, names.index(n)])
+    return np.c_[col("elo_diff_home_adj") / 100, col("lineup_diff"),
+                 ~np.isnan(X[:, names.index("lineup_diff")]),
+                 col("margin_per_game_diff"),
+                 col("back_to_back_away") - col("back_to_back_home")].astype(float)
+
+
+def fit_first(F, y, weight=None):
+    """The first estimate: [constant, one number for each column of F]"""
+    scale = StandardScaler().fit(F)
+    line = LogisticRegression().fit(scale.transform(F), y, sample_weight=weight)
+    slopes = line.coef_[0] / scale.scale_
+    return [float(line.intercept_[0] - (slopes * scale.mean_).sum())] + [float(v) for v in slopes]
+
+
+def season_model(season, X, F, y):
+    """The model of one season: (first estimate, trees). It is trained once,
+    on the seasons before it, and saved. After that the saved one is used. To
+    train it again, for example after changing MODEL or the inputs, delete the
+    files; one made by another VERSION is replaced by itself.
+
+    X the inputs of the trees, F the inputs of the first estimate. The first
+    estimate is saved inside the XGBoost file, as the attribute "first"."""
     path = os.path.join(FEED, f"model-{season}.json")
     if os.path.exists(path):
         model = XGBClassifier()
         model.load_model(path)
         booster = model.get_booster()
-        if (booster.num_boosted_rounds(), booster.num_features()) == (
-                MODEL["n_estimators"], X.shape[1]):
-            return model
+        if (booster.attr("version") == str(VERSION) and
+                (booster.num_boosted_rounds(), booster.num_features()) == (
+                    MODEL["n_estimators"], X.shape[1])):
+            return json.loads(booster.attr("first")), model
     print(f"training the model of {season_name(season)}", flush=True)
-    model = XGBClassifier(**MODEL).fit(X, y)
+    first = fit_first(F, y)
+    model = XGBClassifier(**MODEL).fit(X, y, base_margin=first[0] + F @ first[1:])
+    model.get_booster().set_attr(first=json.dumps(first), version=str(VERSION))
     os.makedirs(FEED, exist_ok=True)
     model.save_model(path)
-    return model
+    return first, model
 
 
-def read_trees(model):
+# Two equal teams, in the columns of first_inputs: home court is the only gap.
+EQUAL_TEAMS = np.array([ELO_HOME / 100, 0, 1, 0, 0])
+
+
+def read_trees(model, first):
     """The model as plain lists, so that the app can walk through it.
 
-    start   log-odds before the first tree, the same for every game
+    start   log-odds of two equal teams, one of them at home. Every game
+            starts here.
     trees   one per step. A question is [input number, threshold,
             1 if a missing value goes to the first side, first side, second
             side]. The first side is for a value below the threshold. A side
             is another question or a number: what is added to the log-odds.
     """
     learner = json.loads(model.get_booster().save_raw("json"))["learner"]
-    base = float(learner["learner_model_param"]["base_score"].strip("[]"))
     trees = []
     for t in learner["gradient_booster"]["model"]["trees"]:
         def side(i):
@@ -386,12 +466,13 @@ def read_trees(model):
                     int(t["default_left"][i]),
                     side(t["left_children"][i]), side(t["right_children"][i])]
         trees.append(side(0))
-    return {"start": round(math.log(base / (1 - base)), 5), "trees": trees}
+    return {"start": round(first[0] + float(np.dot(EQUAL_TEAMS, first[1:])), 5), "trees": trees}
 
 
-def last_step(model, values):
-    """Where the steps end for one game, worked out as the app does it."""
-    total = model["start"]
+def last_step(model, values, start):
+    """Where the steps end for one game, worked out as the app does it.
+    start: the log-odds of the first estimate."""
+    total = start
     for node in model["trees"]:
         while isinstance(node, list):
             v = values[node[0]]
@@ -408,9 +489,11 @@ def auc(y, p):
 def train_and_test(records):
     """Every season from FIRST_TESTED on, predicted by a model that has only
     seen the seasons before it. Returns the inputs, the win chances, the SHAP
-    values and trees of the seasons the app shows, and the track record."""
+    values and steps of the seasons the app shows, and the track record."""
     names = list(records[0]["feats"])
-    missing = [n for n in names if n not in OUT_FEATS | STRENGTH | SCHEDULE
+    if names[-1] != "lineup_diff" or sorted(n for t in TOPICS for n in t) != sorted(names[:-1]):
+        raise SystemExit("every input needs one topic, and lineup_diff comes last")
+    missing = [n for n in names if n not in OUT_FEATS | STRENGTH | SCHEDULE | PLAYERS
                or n not in DISPLAY_NAMES or n not in MEANINGS]
     if missing:
         raise SystemExit(f"features without a group or a name: {missing}")
@@ -418,34 +501,61 @@ def train_and_test(records):
     y = np.array([-1 if r["home_win"] is None else r["home_win"] for r in records])
     season = np.array([r["season"] for r in records])
     played = y >= 0
+    F = first_inputs(X, names)
     groups = (("Schedule only", SCHEDULE - {"elo_diff_x_rest_adv",
                                             "win_pct_diff_x_rest_adv"}),
               ("Team strength only", STRENGTH),
               ("Strength and schedule", STRENGTH | SCHEDULE),
-              ("Everything, with who is out", STRENGTH | SCHEDULE | OUT_FEATS))
+              ("With who is out", STRENGTH | SCHEDULE | OUT_FEATS))
     part = {label: np.full(len(y), np.nan) for label, _ in groups}
+    prob = np.full(len(y), np.nan)
     shap_vals = np.full(X.shape, np.nan)
-    steps = {}
+    steps = {"start": np.full(len(y), np.nan), "moves": np.full((len(y), 4), np.nan),
+             "topics": np.full((len(y), len(TOPICS)), np.nan), "models": {}}
     for s in range(FIRST_TESTED, CURRENT + 1):
         train, test = played & (season < s), season == s
-        for label, keep in groups:
+        for label, keep in groups:       # to compare, on the Model page
             cols = [i for i, n in enumerate(names) if n in keep]
-            if len(cols) == len(names):      # the one that everything shows
-                model = season_model(s, X[train], y[train])
-            else:
-                model = XGBClassifier(**MODEL).fit(X[train][:, cols], y[train])
-            part[label][test] = model.predict_proba(X[test][:, cols])[:, 1]
-        if s in APP_SEASONS:             # the last one fitted has every input
-            explain = shap.TreeExplainer(model)
-            values = np.asarray(explain.shap_values(X[test]))
-            # SHAP must add back up to the prediction, or the arrows are wrong.
-            base = float(np.ravel(explain.expected_value)[-1])
-            back = 1 / (1 + np.exp(-(base + values.sum(axis=1))))
-            if np.abs(back - part[groups[-1][0]][test]).max() > 0.001:
-                raise SystemExit("SHAP values do not add up to the predictions")
-            shap_vals[test] = values
-            steps[s] = read_trees(model)
-    prob = part[groups[-1][0]]
+            trees = XGBClassifier(**TREES_ONLY).fit(X[train][:, cols], y[train])
+            part[label][test] = trees.predict_proba(X[test][:, cols])[:, 1]
+        # the one that everything shows
+        first, model = season_model(s, X[train][:, :-1], F[train], y[train])
+        slopes = np.array(first[1:])
+        start = first[0] + F[test] @ slopes
+        prob[test] = model.predict_proba(X[test][:, :-1], base_margin=start)[:, 1]
+        if s not in APP_SEASONS:
+            continue
+        explain = shap.TreeExplainer(model)
+        small = np.asarray(explain.shap_values(X[test][:, :-1]))
+        # shap starts from XGBoost's own base score. The model does not use it,
+        # it starts from the first estimate.
+        own = json.loads(model.get_booster().save_config())["learner"]["learner_model_param"]
+        own = float(own["base_score"].strip("[]"))
+        base = float(np.ravel(explain.expected_value)[-1]) - math.log(own / (1 - own))
+        # The arrows: the trees plus the first estimate, against the average game.
+        push = (F[test] - F[train].mean(axis=0)) * slopes
+        values = np.c_[small, push[:, 1] + push[:, 2]]
+        values[:, names.index("elo_diff_home_adj")] += push[:, 0]
+        values[:, names.index("margin_per_game_diff")] += push[:, 3]
+        for name, sign in (("back_to_back_home", -1), ("back_to_back_away", 1)):
+            i = names.index(name)
+            flags = np.nan_to_num(X[:, i])
+            values[:, i] += sign * slopes[4] * (flags[test] - flags[train].mean())
+        # They must add back up to the prediction, or the arrows are wrong.
+        middle = base + first[0] + F[train].mean(axis=0) @ slopes
+        back = 1 / (1 + np.exp(-(middle + values.sum(axis=1))))
+        if np.abs(back - prob[test]).max() > 0.001:
+            raise SystemExit("the arrows do not add up to the predictions")
+        shap_vals[test] = values
+        steps["models"][s] = read_trees(model, first)
+        steps["start"][test] = start
+        moves = (F[test] - EQUAL_TEAMS) * slopes
+        steps["moves"][test] = np.c_[moves[:, 0], moves[:, 1] + moves[:, 2], moves[:, 3:]]
+        steps["topics"][test] = np.stack([small[:, [names.index(n) for n in t]].sum(axis=1)
+                                          for t in TOPICS], axis=1)
+        if s == CURRENT:
+            steps["slope"], steps["slopes"] = slopes[1], other_slopes(F[train], y[train], [
+                r["date"] for r, t in zip(records, train) if t])
 
     stronger = X[:, names.index("elo_home")] > X[:, names.index("elo_away")]
     past = played & (season >= FIRST_TESTED) & (season < CURRENT)
@@ -469,22 +579,41 @@ def train_and_test(records):
                     for s in range(FIRST_TESTED, CURRENT)],
         "calibration": bins,
         "versions": [{"name": label, "auc": auc(y[past], part[label][past])}
-                     for label, _ in groups]}
+                     for label, _ in groups]
+                    + [{"name": "With how good they are", "auc": auc(y[past], prob[past])}]}
+
+
+def other_slopes(F, y, dates):
+    """What a point of lineup strength is worth in the first estimate, worked
+    out again with other weeks of past games: one for each of the players'
+    samples. What if uses them for its likely range."""
+    weeks, which = np.unique([week(d) for d in dates], return_inverse=True)
+    rng = np.random.default_rng(2)
+    made = []
+    for _ in range(SAMPLES):
+        times = np.bincount(rng.integers(len(weeks), size=len(weeks)), minlength=len(weeks))
+        made.append(fit_first(F, y, times[which] + 1e-9)[2])
+    return made
 
 
 def season_name(s):
     return f"{s}-{str(s + 1)[-2:]}"
 
 
-def save_steps(season, made, model, inputs, games):
+def save_steps(season, made, model, entries, games):
     """steps-<season>.json
     models   [{start, trees}], see read_trees. Normally one. If the model is
              ever trained differently, the older one stays for as long as a
              frozen game needs it.
-    games    game id -> [which model, the 45 inputs], in the order of
-             "factors" in win-chance-<season>.json, null when not known yet
+    games    game id -> [which model,
+                         the 46 inputs, in the order of "factors" in
+                           win-chance-<season>.json, null when not known yet,
+                         log-odds of the first estimate,
+                         the four big moves from start to there: team strength,
+                           players available, scoring margins, back-to-backs,
+                         how far each of the seven TOPICS moved the small steps]
 
-    inputs holds this run's numbers. A game that has started keeps the numbers
+    entries holds this run's numbers. A game that has started keeps the numbers
     it had at tip-off, like its win chance. A game whose steps do not end at
     its win chance is left out, and the app shows only the arrows for it.
     """
@@ -492,27 +621,67 @@ def save_steps(season, made, model, inputs, games):
     last = {"models": [], "games": {}}
     if os.path.exists(path):
         with open(path) as fh:
-            last = json.load(fh)
+            file = json.load(fh)
+        if file.get("version") == VERSION:
+            last = file
     models, kept = [], {}
     for g in games:
-        tries = [(model, inputs[g["id"]])]
+        tries = [(model, entries[g["id"]])]
         if g["id"] in last["games"]:
-            which, values = last["games"][g["id"]]
-            tries.insert(0, (last["models"][which], values))
-        for m, values in tries:
-            if abs(last_step(m, values) - g["p"]) < 0.002:
+            which, *entry = last["games"][g["id"]]
+            tries.insert(0, (last["models"][which], entry))
+        for m, entry in tries:
+            if abs(last_step(m, entry[0], entry[1]) - g["p"]) < 0.002:
                 if m not in models:
                     models.append(m)
-                kept[g["id"]] = [models.index(m), values]
+                kept[g["id"]] = [models.index(m), *entry]
                 break
     with open(path, "w") as fh:
-        json.dump({"season": season, "made": made, "models": models,
+        json.dump({"season": season, "version": VERSION, "made": made, "models": models,
                    "games": kept}, fh, separators=(",", ":"))
     print(path, os.path.getsize(path), f"steps for {len(kept)} of "
           f"{len(games)} games, {len(models)} model(s)", flush=True)
 
 
-def app_feed(records, names, X, prob, shap_vals, steps, card, report_time):
+def save_players(made, games, records, values, steps):
+    """players-<season>.json, for What if
+    slope    log-odds for one point of lineup strength
+    slopes   the same with other samples of past games
+    games    game id -> {low: value of a bench player, home: [...], away: [...]}
+             a player: [id, name, score, likely range from, to, usual minutes,
+                        weight in the lineup, value, 1 if out, the value with
+                        other samples of past games]
+    Only each team's next game, and only this season.
+    """
+    samples = values.samples(TODAY.isoformat())
+    by_id = {r["game_id"]: r for r in records}
+    kept = {}
+    for g in games:
+        lineups = by_id[g["id"]]["lineups"]
+        if not lineups:
+            continue
+        kept[g["id"]] = {"low": round(lineups["home"]["low"], 3)}
+        for side, line in lineups.items():
+            rows = []
+            for p in sorted(line["players"], key=lambda p: -p["usual"]):
+                other = [s.get(p["id"], p["value"]) if s else p["value"] for s in samples]
+                low, high = np.percentile(other, [10, 90])
+                mine = score(p["value"])
+                rows.append([p["id"], values.names[p["id"]], mine,
+                             min(mine, score(low)), max(mine, score(high)),
+                             round(p["usual"], 2), round(p["weight"], 3), round(p["value"], 3),
+                             int(p["out"]), [round(v, 1) for v in other]])
+            kept[g["id"]][side] = rows
+    path = os.path.join(FEED, f"players-{CURRENT}.json")
+    with open(path, "w") as fh:
+        json.dump({"season": CURRENT, "version": VERSION, "made": made,
+                   "slope": round(float(steps["slope"]), 5),
+                   "slopes": [round(v, 5) for v in steps["slopes"]], "games": kept},
+                  fh, separators=(",", ":"), ensure_ascii=False)
+    print(path, os.path.getsize(path), f"players for {len(kept)} games", flush=True)
+
+
+def app_feed(records, values, names, X, prob, shap_vals, steps, card, report_time):
     """win-chance-<season>.json
     factors  [plain name, meaning, 1 if yes/no]
     p        home team's win chance
@@ -539,22 +708,25 @@ def app_feed(records, names, X, prob, shap_vals, steps, card, report_time):
         if os.path.exists(path):
             with open(path) as fh:
                 last = json.load(fh)
-            # A file without "report" was made with the old injury lists:
-            # its played games are worked out once more, by a model that
-            # has only seen the seasons before.
-            if "report" in last:
+            # A file made by another version of the model: its played games
+            # are worked out once more, by a model that has only seen the
+            # seasons before.
+            if last.get("version") == VERSION:
                 before = {g["id"]: g for g in last["games"]}
         # A finished season does not change, so its files are written once.
         if season < CURRENT and before and os.path.exists(
                 os.path.join(FEED, f"steps-{season}.json")) and all(
                 r["game_id"] in before for r in records if r["season"] == season):
             continue
-        games, inputs = [], {}
+        games, entries, coming = [], {}, []
         for i, r in enumerate(records):
             if r["season"] != season:
                 continue
-            inputs[r["game_id"]] = [None if math.isnan(v) else round(float(v), 5)
-                                    for v in X[i].astype(np.float32)]
+            entries[r["game_id"]] = [
+                [None if math.isnan(v) else round(float(v), 5) for v in X[i].astype(np.float32)],
+                round(float(steps["start"][i]), 5),
+                [round(float(v), 4) for v in steps["moves"][i]],
+                [round(float(v), 4) for v in steps["topics"][i]]]
             old = before.get(r["game_id"])
             if old and started(r):
                 g = old                 # frozen at tip-off, never rewritten
@@ -571,16 +743,21 @@ def app_feed(records, names, X, prob, shap_vals, steps, card, report_time):
             else:
                 continue                # not the next game for either team
             games.append(g)
+            if not started(r):
+                coming.append(g)
             if season == CURRENT and r["home_win"] is not None:
                 shown.append((g["p"], r["home_win"], X[i, names.index("elo_home")]
                               > X[i, names.index("elo_away")]))
         with open(path, "w") as fh:
-            json.dump({"season": season, "made": made, "report": report_time,
+            json.dump({"season": season, "version": VERSION, "made": made,
+                       "report": report_time,
                        "factors": [[DISPLAY_NAMES[n], MEANINGS[n],
                                     int(n in FLAGS)] for n in names],
                        "games": games}, fh, separators=(",", ":"))
         print(path, os.path.getsize(path), len(games), flush=True)
-        save_steps(season, made, steps[season], inputs, games)
+        save_steps(season, made, steps["models"][season], entries, games)
+        if season == CURRENT:
+            save_players(made, coming, records, values, steps)
 
     # This season counts what the app really showed before each game.
     n = max(1, len(shown))
@@ -595,9 +772,9 @@ def app_feed(records, names, X, prob, shap_vals, steps, card, report_time):
 
 def main():
     data = download()
-    records = build_records(data)
+    records, values = build_records(data)
     names, X, prob, shap_vals, steps, card = train_and_test(records)
-    app_feed(records, names, X, prob, shap_vals, steps, card,
+    app_feed(records, values, names, X, prob, shap_vals, steps, card,
              data[f"out{CURRENT}"]["report_time"])
 
 

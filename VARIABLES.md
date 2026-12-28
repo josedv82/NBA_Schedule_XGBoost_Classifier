@@ -1,8 +1,12 @@
-# The 45 inputs
+# The 46 inputs
 
 The names in the code and what they mean. The app uses the plain name. The same
 list is in `feature_names.py`. A difference is home minus away, unless it says
 otherwise.
+
+The first estimate uses four of them: the Elo difference, the players available,
+the scoring margin difference and the back-to-backs. The 250 small trees use all
+of them except the players available.
 
 ## Team strength
 
@@ -21,7 +25,7 @@ otherwise.
 | `elo_diff_home_adj` | Elo difference (incl. home advantage) | Home Elo plus home advantage, minus away Elo. |
 | `win_pct_diff_x_streak_diff` | Win % difference x streak difference | Win % difference multiplied by streak difference. |
 
-## Who is out
+## Who is out and who can play
 
 | Code name | Plain name | Meaning |
 |---|---|---|
@@ -29,6 +33,7 @@ otherwise.
 | `out_mpg_away` | Away minutes unavailable | Usual minutes of away players listed out. |
 | `injury_advantage_mpg` | Availability advantage (minutes) | Away minutes unavailable minus home; positive favours the home team. |
 | `out_count_diff` | Players out, difference | Players listed out, away minus home. |
+| `lineup_diff` | Players available, difference (points) | How good the available players are, home minus away, in points a game. Built from each player's box scores and from how his team's games went. |
 | `elo_diff_x_injury_adv` | Elo difference x availability advantage | Elo difference multiplied by availability advantage. |
 
 ## Schedule
