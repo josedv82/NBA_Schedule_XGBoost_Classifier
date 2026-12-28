@@ -1,10 +1,10 @@
 {
- "made": "2026-12-28T05:58:54Z",
+ "made": "2026-12-28T09:33:41Z",
  "train": "2018-19 to 2025-26",
  "all": {
   "label": "2020-21 to 2025-26",
   "games": 7776,
-  "right": 0.655,
+  "right": 0.664,
   "stronger": 0.625,
   "home": 0.554
  },
@@ -12,76 +12,76 @@
   {
    "label": "2020-21",
    "games": 1171,
-   "right": 0.625,
+   "right": 0.634,
    "stronger": 0.595,
    "home": 0.547
   },
   {
    "label": "2021-22",
    "games": 1323,
-   "right": 0.646,
+   "right": 0.667,
    "stronger": 0.615,
    "home": 0.548
   },
   {
    "label": "2022-23",
    "games": 1320,
-   "right": 0.645,
+   "right": 0.658,
    "stronger": 0.608,
    "home": 0.581
   },
   {
    "label": "2023-24",
    "games": 1319,
-   "right": 0.664,
+   "right": 0.679,
    "stronger": 0.639,
    "home": 0.547
   },
   {
    "label": "2024-25",
    "games": 1321,
-   "right": 0.656,
+   "right": 0.668,
    "stronger": 0.653,
    "home": 0.545
   },
   {
    "label": "2025-26",
    "games": 1322,
-   "right": 0.691,
+   "right": 0.672,
    "stronger": 0.636,
    "home": 0.555
   }
  ],
  "calibration": [
   {
-   "said": 0.246,
-   "was": 0.23,
-   "games": 662
+   "said": 0.22,
+   "was": 0.229,
+   "games": 956
   },
   {
-   "said": 0.352,
-   "was": 0.342,
-   "games": 974
+   "said": 0.353,
+   "was": 0.346,
+   "games": 794
   },
   {
-   "said": 0.45,
-   "was": 0.451,
-   "games": 1224
+   "said": 0.452,
+   "was": 0.461,
+   "games": 1144
   },
   {
-   "said": 0.552,
-   "was": 0.563,
-   "games": 1470
+   "said": 0.553,
+   "was": 0.554,
+   "games": 1486
   },
   {
-   "said": 0.65,
-   "was": 0.637,
-   "games": 1627
+   "said": 0.649,
+   "was": 0.652,
+   "games": 1367
   },
   {
-   "said": 0.774,
-   "was": 0.774,
-   "games": 1819
+   "said": 0.795,
+   "was": 0.775,
+   "games": 2029
   }
  ],
  "versions": [
@@ -98,14 +98,18 @@
    "auc": 0.685
   },
   {
-   "name": "Everything, with who is out",
+   "name": "With who is out",
    "auc": 0.7
+  },
+  {
+   "name": "With how good they are",
+   "auc": 0.715
   }
  ],
  "this_season": {
   "label": "2026-27",
   "games": 466,
-  "right": 0.655,
+  "right": 0.672,
   "stronger": 0.62,
   "home": 0.5
  }
