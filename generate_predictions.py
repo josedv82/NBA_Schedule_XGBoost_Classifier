@@ -602,7 +602,7 @@ def season_name(s):
     return f"{s}-{str(s + 1)[-2:]}"
 
 
-def save_steps(season, made, model, entries, games):
+def save_steps(season, made, model, entries, games, frozen=()):
     """steps-<season>.json
     models   [{start, trees}], see read_trees. Normally one. If the model is
              ever trained differently, the older one stays for as long as a
@@ -615,9 +615,11 @@ def save_steps(season, made, model, entries, games):
                            players available, scoring margins, back-to-backs,
                          how far each of the seven TOPICS moved the small steps]
 
-    entries holds this run's numbers. A game that has started keeps the numbers
-    it had at tip-off, like its win chance. A game whose steps do not end at
-    its win chance is left out, and the app shows only the arrows for it.
+    entries holds this run's numbers. A game that has started (its id is in
+    frozen) keeps the numbers it had at tip-off, like its win chance. A coming
+    game always takes this run's numbers, so its steps stay in step with the
+    players file. A game whose steps do not end at its win chance is left
+    out, and the app shows only the arrows for it.
     """
     path = os.path.join(FEED, f"steps-{season}.json")
     last = {"models": [], "games": {}}
@@ -629,7 +631,7 @@ def save_steps(season, made, model, entries, games):
     models, kept = [], {}
     for g in games:
         tries = [(model, entries[g["id"]])]
-        if g["id"] in last["games"]:
+        if g["id"] in frozen and g["id"] in last["games"]:
             which, *entry = last["games"][g["id"]]
             tries.insert(0, (last["models"][which], entry))
         for m, entry in tries:
@@ -774,7 +776,8 @@ def app_feed(records, values, names, X, prob, shap_vals, steps, card, report_tim
                                     int(n in FLAGS)] for n in names],
                        "games": games}, fh, separators=(",", ":"))
         print(path, os.path.getsize(path), len(games), flush=True)
-        save_steps(season, made, steps["models"][season], entries, games)
+        save_steps(season, made, steps["models"][season], entries, games,
+                   {g["id"] for g in games} - {g["id"] for g in coming})
         if season == CURRENT:
             save_players(made, coming, records, values, steps)
 
