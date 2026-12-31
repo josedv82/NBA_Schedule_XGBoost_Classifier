@@ -296,7 +296,8 @@ def build_records(data):
         h_wp, h_streak, h_l10, h_mgn = form_feats(form_state(s, home))
         a_wp, a_streak, a_l10, a_mgn = form_feats(form_state(s, away))
         elo_h, elo_a = elo[home], elo[away]
-        elo_diff = elo_h + ELO_HOME - elo_a
+        # No home advantage at a neutral venue: nobody is at home there.
+        elo_diff = elo_h + (0 if flag(hr.get("is_neutral_site")) else ELO_HOME) - elo_a
         h_out, h_out_n, h_filed = out.of(s, home, g["date"])
         a_out, a_out_n, a_filed = out.of(s, away, g["date"])
 
