@@ -1,5 +1,5 @@
 {
- "made": "2026-12-31T17:06:07Z",
+ "made": "2026-12-31T17:48:23Z",
  "train": "2018-19 to 2025-26",
  "all": {
   "label": "2020-21 to 2025-26",
@@ -34,21 +34,21 @@
    "label": "2023-24",
    "games": 1319,
    "right": 0.679,
-   "stronger": 0.639,
+   "stronger": 0.64,
    "home": 0.547
   },
   {
    "label": "2024-25",
    "games": 1321,
-   "right": 0.668,
-   "stronger": 0.653,
+   "right": 0.669,
+   "stronger": 0.654,
    "home": 0.545
   },
   {
    "label": "2025-26",
    "games": 1322,
-   "right": 0.672,
-   "stronger": 0.636,
+   "right": 0.671,
+   "stronger": 0.637,
    "home": 0.555
   }
  ],
@@ -56,32 +56,32 @@
   {
    "said": 0.22,
    "was": 0.229,
-   "games": 956
+   "games": 957
   },
   {
    "said": 0.353,
-   "was": 0.346,
-   "games": 794
+   "was": 0.347,
+   "games": 792
   },
   {
    "said": 0.452,
-   "was": 0.461,
-   "games": 1144
+   "was": 0.46,
+   "games": 1147
   },
   {
-   "said": 0.553,
-   "was": 0.554,
-   "games": 1486
+   "said": 0.552,
+   "was": 0.553,
+   "games": 1480
   },
   {
    "said": 0.649,
-   "was": 0.652,
-   "games": 1367
+   "was": 0.653,
+   "games": 1373
   },
   {
    "said": 0.795,
    "was": 0.775,
-   "games": 2029
+   "games": 2027
   }
  ],
  "versions": [
@@ -91,7 +91,7 @@
   },
   {
    "name": "Team strength only",
-   "auc": 0.683
+   "auc": 0.682
   },
   {
    "name": "Strength and schedule",
@@ -110,7 +110,7 @@
   "label": "2026-27",
   "games": 497,
   "right": 0.678,
-  "stronger": 0.626,
+  "stronger": 0.624,
   "home": 0.513
  }
 }
