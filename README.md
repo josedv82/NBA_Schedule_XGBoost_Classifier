@@ -16,7 +16,8 @@ It started with one question: how much does the schedule decide who wins? On
 its own, very little.
 
 **[How good is it?](#how-good-is-it)** ·
-**[What moves a prediction?](#what-moves-a-prediction)** ·
+**[How sure is it?](#how-sure-is-it-about-one-game)** ·
+**[What affects a prediction?](#what-affects-a-prediction)** ·
 **[Use the predictions](#use-the-predictions)** ·
 **[How it works](#how-it-works)** ·
 **[Run it](#run-it)** ·
@@ -30,7 +31,7 @@ them. It reads the files this repo publishes:
 
 ```python
 # pip install matplotlib
-import json, urllib.request
+import json, math, urllib.request
 import matplotlib.pyplot as plt
 from matplotlib.colors import LinearSegmentedColormap
 
@@ -53,6 +54,13 @@ def title(ax, text, small):
     ax.set_title(text, loc="left", fontsize=15, fontweight="bold", pad=30)
     ax.annotate(small, (0, 1), (0, 12), xycoords="axes fraction",
                 textcoords="offset points", fontsize=10, color=MUTED)
+
+def likely(share, games):
+    """95% range of a share, from the number of games (Wilson)."""
+    z = 1.96
+    middle = (share + z * z / 2 / games) / (1 + z * z / games)
+    half = z * math.sqrt(share * (1 - share) / games + z * z / 4 / games ** 2) / (1 + z * z / games)
+    return middle - half, middle + half
 ```
 
 </details>
@@ -62,6 +70,12 @@ def title(ax, text, small):
 Each season is predicted by a model that has only seen the seasons before it. Over
 six seasons it picked the winner in 66.4% of games. Always picking the stronger
 team, by Elo, gets 62.5%.
+
+Another set of games would give slightly different numbers, so the
+pictures show a likely range. Over all 7,776 games it is 65.3 to 67.4% for the model
+and 61.4 to 63.6% for the stronger team. One season alone is only good to about 2.5
+points either way, so don't read much into the ups and downs. The model was ahead
+in all six.
 
 <p align="center"><img src="images/picks-the-winner.png" width="820" alt="Line chart of six seasons. The model picks the winner in 66.4 percent of 7,776 games, always picking the stronger team 62.5 percent, always the home team 55.4 percent. The model is ahead in every season." /></p>
 
@@ -78,6 +92,10 @@ def picks_the_winner():
                               ("home", "Always the home team", SAND)):
         values = [100 * r[key] for r in rows]
         ax.plot(values, color=color, lw=2, marker="o", ms=8, mec=CREAM, mew=1.5)
+        if key != "home":
+            low, high = zip(*[likely(r[key], r["games"]) for r in rows])
+            ax.fill_between(range(len(rows)), [100 * v for v in low], [100 * v for v in high],
+                            color=color, alpha=.13, lw=0)
         ax.annotate(f"{label}\n{100 * card['all'][key]:.1f}% overall", (len(rows) - 1, values[-1]),
                     (14, 0), textcoords="offset points", va="center", fontsize=10)
     ax.set_xticks(range(len(rows)), [r["label"] for r in rows])
@@ -85,7 +103,7 @@ def picks_the_winner():
     ax.yaxis.set_major_formatter("{x:.0f}%")
     ax.grid(axis="y")
     title(ax, "How often it picks the winner",
-          f"{card['all']['games']:,} games, {card['all']['label']}. The axis starts at 50%.")
+          f"{card['all']['games']:,} games, {card['all']['label']}. Bands: 95% likely range. The axis starts at 50%.")
     return fig
 
 picks_the_winner()
@@ -94,8 +112,9 @@ plt.show()
 
 </details>
 
-When it gives the home team 65%, the home team wins 65% of the time. It is a
-little too sure of big favourites: it says 80%, and they win 78%.
+When it gives the home team 65%, the home team wins 65% of the time. Five of the
+six groups fit what the model said. It is a little too sure of big home favourites:
+it says 79.5%, and they win 77.5%, with a likely range of 75.6 to 79.3%.
 
 <p align="center"><img src="images/calibration.png" width="640" alt="Calibration chart with six groups of games. All are close to the perfect line, from 22 percent said and 23 percent won, to 80 percent said and 78 percent won." /></p>
 
@@ -109,7 +128,10 @@ def calibration():
     fig, ax = plt.subplots(figsize=(7.2, 5.4))
     ax.plot([10, 90], [10, 90], color=MUTED, lw=1.5, ls=(0, (6, 4)))
     ax.text(83, 86, "perfect", color=MUTED, ha="right", fontsize=10)
-    ax.plot(said, was, color=RED, lw=2, marker="o", ms=9, mec=CREAM, mew=1.5)
+    for b, x in zip(bins, said):
+        ax.plot([x, x], [100 * v for v in likely(b["was"], b["games"])], color=RED,
+                lw=5, alpha=.35, solid_capstyle="butt")
+    ax.plot(said, was, color=RED, lw=0, marker="o", ms=8, mec=CREAM, mew=1.5)
     for b, x, y in zip(bins, said, was):
         ax.annotate(f"{y:.0f}%", (x, y), (10, -13), textcoords="offset points", weight="bold")
         ax.annotate(f"{b['games']:,} games", (x, y), (10, -25),
@@ -118,7 +140,7 @@ def calibration():
     ax.xaxis.set_major_formatter("{x:.0f}%")
     ax.yaxis.set_major_formatter("{x:.0f}%")
     ax.grid()
-    title(ax, "When it says 65%, is it 65%?", "Games grouped by the home team's win chance.")
+    title(ax, "When it says 65%, is it 65%?", "Games grouped by the home team's win chance. Bars: 95% likely range.")
     return fig
 
 calibration()
@@ -159,7 +181,107 @@ plt.show()
 These are the numbers of 2 January 2027. The app keeps them up to date, under
 [League, Model](https://josedv82.github.io/NBA-Game-Density-App/web/?view=league&tab=model).
 
-## What moves a prediction?
+## How sure is it about one game?
+
+A win chance is not a pick. One game in three is close to a coin flip, and even the
+big favourites lose almost one game in four.
+
+<p align="center"><img src="images/how-sure-it-is.png" width="820" alt="Stacked bars. Favourites given 50 to 60 percent won 55 percent of their games, 60 to 70 percent won 65 percent, 70 percent or more won 77 percent." /></p>
+
+<details>
+<summary><b>Code for this picture</b></summary>
+
+```python
+def how_sure_it_is():
+    bins = load("model-card")["calibration"]
+    total = sum(b["games"] for b in bins)
+    fig, ax = plt.subplots(figsize=(9, 3.4))
+    # A home team at 35% is the same as a favourite at 65%, so the groups pair up.
+    for y, (low, high) in enumerate(((0, 5), (1, 4), (2, 3))):
+        games = bins[low]["games"] + bins[high]["games"]
+        won = (bins[low]["games"] * (1 - bins[low]["was"])
+               + bins[high]["games"] * bins[high]["was"]) / games
+        ax.barh(y, 100 * won, height=.5, color=RED)
+        ax.barh(y, 100 - 100 * won, left=100 * won, height=.5, color=SAND, alpha=.45)
+        ax.text(2, y, f"won {100 * won:.0f}%", va="center", color="white", weight="bold")
+        ax.text(98, y, f"lost {100 - 100 * won:.0f}%", va="center", ha="right", weight="bold")
+        ax.text(102, y, f"{100 * games / total:.0f}% of games", va="center", color=MUTED)
+    ax.set_yticks(range(3), ["70% or more", "60 to 70%", "50 to 60%"])
+    ax.set(xlim=(0, 100), xticks=[], ylabel="Favourite's win chance")
+    ax.spines[["left", "bottom"]].set_visible(False)
+    title(ax, "How often the favourite wins", f"{total:,} games, by how sure the model was.")
+    return fig
+
+how_sure_it_is()
+plt.show()
+```
+
+</details>
+
+The win chance itself is an estimate too. How good a player is can't be known exactly,
+so the model's player values are worked out again 40 times with other samples of past
+games. The bars show where the win chance lands in 80% of them, on average about
+11 points from end to end.
+
+<p align="center"><img src="images/upcoming-games.png" width="820" alt="Win chance and likely range of the next game of each team on 2 January 2027. Most ranges are about 11 points wide, and a few cross 50 percent." /></p>
+
+<details>
+<summary><b>Code for this picture</b></summary>
+
+```python
+def upcoming_games():
+    players = load("players-2026")
+    games = [g for g in load("win-chance-2026")["games"] if g["id"] in players["games"]][::-1]
+
+    def strength(team, low, sample=None):
+        """The available players, weighted by minutes. sample picks one of 40
+        other estimates of how good each player is."""
+        here = [(p[6], p[7] if sample is None else p[9][sample]) for p in team if not p[8]]
+        minutes = sum(weight for weight, _ in here)
+        bench = max(0, 200 - minutes)
+        return 5 * (sum(w * v for w, v in here) + bench * low) / (minutes + bench)
+
+    fig, ax = plt.subplots(figsize=(9, 1.2 + .34 * len(games)))
+    for y, g in enumerate(games):
+        line = players["games"][g["id"]]
+
+        def gap(sample=None):
+            return (strength(line["home"], line["low"], sample)
+                    - strength(line["away"], line["low"], sample))
+        start = math.log(g["p"] / (1 - g["p"])) - players["slope"] * gap()
+        other = sorted(100 / (1 + math.exp(-start - slope * gap(k)))
+                       for k, slope in enumerate(players["slopes"]))
+        low, high = other[len(other) // 10], other[-len(other) // 10 - 1]
+        color = RED if g["p"] >= .5 else BLUE
+        ax.plot([low, high], [y, y], color=color, lw=6, alpha=.3, solid_capstyle="butt")
+        ax.plot(100 * g["p"], y, color=color, marker="o", ms=8, mec=CREAM, mew=1.5)
+        ax.text(101, y, f"{100 * g['p']:.0f}%  ({low:.0f} to {high:.0f}%)", va="center", fontsize=10)
+    ax.axvline(50, color=MUTED, lw=1)
+    ax.set_yticks(range(len(games)), [f"{g['a']} at {g['h']}" for g in games])
+    ax.set(xlim=(0, 100), ylim=(-.7, len(games) - .3), xlabel="Home team's win chance")
+    ax.xaxis.set_major_formatter("{x:.0f}%")
+    ax.grid(axis="x")
+    title(ax, f"Each team's next game, as of {players['made'][:10]}",
+          "Bars: 80% likely range, from how sure we are of each player's level.")
+    return fig
+
+upcoming_games()
+plt.show()
+```
+
+</details>
+
+The code draws the games coming up when you run it. The picture is from 2 January 2027.
+
+**How to read a win chance**
+
+- **56% means** that of 100 games like this one, the home team wins about 56 and loses
+  about 44. A favourite that loses doesn't make the model wrong.
+- **A range that crosses 50%** means the model can't really tell who the favourite is.
+- **The real range is wider.** The bars only cover how good the players are. They leave
+  out late injury news and everything else the model doesn't know.
+
+## What affects a prediction?
 
 Every input pushes a prediction towards one team or the other. These are its SHAP
 values, in log-odds: near 50%, a push of 0.1 is about 2.5 points.
@@ -168,7 +290,7 @@ values, in log-odds: near 50%, a push of 0.1 is about 2.5 points.
 
 Denver at Golden State on 25 December 2026, as it stood at tip-off.
 
-<p align="center"><img src="images/shap-one-game.png" width="820" alt="Arrows for the 12 inputs that moved Denver at Golden State most. Golden State 46 percent, Denver 54 percent. The players available and the Elo difference push most, both for Denver." /></p>
+<p align="center"><img src="images/shap-one-game.png" width="820" alt="Arrows for the 12 inputs with the biggest impact on Denver at Golden State. Golden State 46 percent, Denver 54 percent. The players available and the Elo difference push most, both for Denver." /></p>
 
 <details>
 <summary><b>Code for this picture</b></summary>
@@ -197,7 +319,7 @@ def shap_one_game(home="GSW", away="DEN", date="2026-12-25"):
     ax.grid(axis="x")
     title(ax, f"{away} at {home}, {date}",
           f"{home} {100 * g['p']:.0f}%, {away} {100 - 100 * g['p']:.0f}%. "
-          "The 12 inputs that moved it most.")
+          "The 12 inputs with the biggest impact.")
     return fig
 
 shap_one_game()
@@ -310,7 +432,7 @@ url = "https://josedv82.github.io/NBA_Schedule_XGBoost_Classifier/app/win-chance
 feed = requests.get(url).json()
 names = [f[0] for f in feed["factors"]]
 
-# x has the 12 inputs that moved the game most, from the biggest push for the
+# x has the 12 inputs with the biggest impact, from the biggest push for the
 # home team to the biggest push for the visitors: [input, value, push]
 games = pd.DataFrame([
     {"date": g["d"], "away": g["a"], "home": g["h"], "home win chance": f"{g['p']:.1%}",
@@ -346,7 +468,7 @@ team has not sent its injury report yet, the model uses the list from its last g
    the available players are, how much they win by, and who plays the second night
    of a back-to-back. This is a logistic regression.
 2. **250 small corrections** from 45 inputs: XGBoost, trees of one or two
-   questions. In most games they move the first estimate by less than 3 points.
+   questions. In most games they change the first estimate by less than 3 points.
 
 How good a player is comes from his box scores and from how his team's games went
 when he played, see [players.py](players.py). The app shows it as a score from 40
